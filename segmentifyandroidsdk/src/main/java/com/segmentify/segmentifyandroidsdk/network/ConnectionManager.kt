@@ -37,11 +37,7 @@ object ConnectionManager {
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             // The SDK's headers first, so that the log shows the request as it is sent.
-            // An object, not Interceptor { }: that goes through Interceptor.Companion,
-            // which OkHttp 3 apps do not have (scripts/check_okhttp3_compat.sh).
-            .addInterceptor(object : Interceptor {
-                override fun intercept(chain: Interceptor.Chain): Response = withSdkHeaders(chain)
-            })
+            .addInterceptor(Interceptor { chain -> withSdkHeaders(chain) })
             .addInterceptor(
                 SdkLogInterceptor(
                     isVisible = { SegmentifyManager.clientPreferences?.isLogVisible() == true },

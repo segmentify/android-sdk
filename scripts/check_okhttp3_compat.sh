@@ -3,7 +3,7 @@
 # 3.x or 4.x. The SDK is compiled against OkHttp 4, so its bytecode must only
 # use members OkHttp 3 also has (SFY-28793). Fails on the 4.x-only members
 # that Kotlin call syntax reaches for:
-#   - okhttp3.*$Companion   (Interceptor { }, toMediaType(), ...)
+#   - okhttp3.*$Companion   (toMediaType(), toRequestBody(), ...)
 #   - HttpLoggingInterceptor.level(Level), the setter of `level = ...`
 set -euo pipefail
 
