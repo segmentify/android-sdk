@@ -77,6 +77,11 @@ class CdpUserProfileStore(private val storage: ProfileSnapshotStorage) {
     }
 
     companion object {
+        /** What is stored for a profile snapshot (SFY-28791). */
+        internal fun fingerprint(canonicalJson: String): String {
+            return canonicalJson
+        }
+
         /** Default instance backed by the SDK's private SharedPreferences. */
         val default: CdpUserProfileStore by lazy {
             CdpUserProfileStore(object : ProfileSnapshotStorage {
