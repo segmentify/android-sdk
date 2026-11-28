@@ -23,17 +23,25 @@ internal object EventController {
      */
     private fun whenSessionReady(event: SegmentifyObject, onError: ((SegmentifyException) -> Unit)? = null, send: () -> Unit) {
         val preferences = SegmentifyManager.clientPreferences
+        if (preferences == null) {
+            report(SegmentifyException(ConnectionManager.NOT_CONFIGURED), onError)
+            return
+        }
         // The event took the stored session id when it was created; drop it if
         // the session has ended since (SFY-28789).
-        if (preferences != null && !event.sessionId.isNullOrEmpty() && event.sessionId == preferences.getSessionId()) {
+        if (!event.sessionId.isNullOrEmpty() && event.sessionId == preferences.getSessionId()) {
             event.sessionId = SessionWindow.activeSessionId(preferences)
         }
-        val sendAndExtend = {
-            preferences?.let { SessionWindow.extend(it) }
-            send()
+        val sendOrReport = {
+            try {
+                SessionWindow.extend(preferences)
+                send()
+            } catch (e: SegmentifyException) {
+                report(e, onError)
+            }
         }
         if (!event.userId.isNullOrEmpty() && !event.sessionId.isNullOrEmpty()) {
-            sendAndExtend()
+            sendOrReport()
             return
         }
         KeyController.pendingEvents.submit({ ids ->
@@ -43,12 +51,18 @@ internal object EventController {
             if (event.sessionId.isNullOrEmpty()) {
                 event.sessionId = ids.sessionId
             }
-            sendAndExtend()
+            sendOrReport()
         }, { cause ->
             if (onError != null) {
                 onError(givenUp(cause))
             }
         })
+    }
+
+    /** An event that could not be sent: logged, and handed to the host when it gave a callback. */
+    private fun report(error: SegmentifyException, onError: ((SegmentifyException) -> Unit)?) {
+        SegmentifyLogger.printErrorLog(error.message.toString())
+        onError?.invoke(error)
     }
 
     /** The error for an event that never left the queue, carrying the reason when one is known. */
