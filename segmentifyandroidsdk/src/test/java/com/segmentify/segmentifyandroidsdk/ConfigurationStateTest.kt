@@ -172,4 +172,17 @@ class ConfigurationStateTest {
         await("the page view on this test's server: $paths") { loaded == 1 }
         assertTrue("no event reached this test's server: $paths", paths.any { it.startsWith("/add/events") })
     }
+
+    @Test
+    fun logStatusCalledBeforeConfigIsKeptByConfig() {
+        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
+        SegmentifyManager.logStatus(false)
+        SegmentifyManager.clientPreferences = null
+
+        SegmentifyManager.logStatus(true)
+        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
+
+        assertTrue("logStatus(true) before config was lost", SegmentifyManager.clientPreferences!!.isLogVisible())
+        SegmentifyManager.logStatus(false)
+    }
 }

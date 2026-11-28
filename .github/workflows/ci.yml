@@ -36,6 +36,12 @@ jobs:
           ./gradlew -q :segmentifyandroidsdk:dependencies --configuration releaseRuntimeClasspath > okhttp-report.txt
           python3 scripts/check_okhttp_versions.py okhttp-report.txt
 
+      - name: The SDK works with the app's OkHttp 3 or 4
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew -q :segmentifyandroidsdk:compileReleaseKotlin
+          scripts/check_okhttp3_compat.sh segmentifyandroidsdk/build/tmp/kotlin-classes/release
+
       - name: Lint
         run: ./gradlew :segmentifyandroidsdk:lintDebug
 
