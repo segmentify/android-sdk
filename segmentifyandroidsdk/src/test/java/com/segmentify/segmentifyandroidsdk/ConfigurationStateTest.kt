@@ -39,7 +39,7 @@ class ConfigurationStateTest {
         @BeforeClass
         @JvmStatic
         fun startServer() {
-            server.setDispatcher(object : Dispatcher() {
+            server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path ?: ""
                     paths.add(path)
@@ -52,7 +52,7 @@ class ConfigurationStateTest {
                     }
                     return MockResponse().setBody("{\"statusCode\":\"SUCCESS\",\"responses\":[[]]}")
                 }
-            })
+            }
             server.start()
         }
 

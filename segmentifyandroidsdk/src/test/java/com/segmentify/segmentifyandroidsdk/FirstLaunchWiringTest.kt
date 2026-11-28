@@ -64,7 +64,7 @@ class FirstLaunchWiringTest {
         @BeforeClass
         @JvmStatic
         fun startServer() {
-            server.setDispatcher(object : Dispatcher() {
+            server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path ?: ""
                     userAgents.add(request.getHeader("User-Agent"))
@@ -78,7 +78,7 @@ class FirstLaunchWiringTest {
                     events.add(JsonParser.parseString(request.body.readUtf8()).asJsonObject)
                     return MockResponse().setResponseCode(eventStatus).setBody(eventBody)
                 }
-            })
+            }
             server.start()
         }
 
@@ -235,7 +235,7 @@ class FirstLaunchWiringTest {
         configureAndSendPageView()
         await("the page view callback") { loaded == 1 }
 
-        val interceptors = ConnectionManager.getSyncClient().interceptors()
+        val interceptors = ConnectionManager.getSyncClient().interceptors
 
         assertTrue("logging interceptor: $interceptors", interceptors.last() is SdkLogInterceptor)
         assertEquals("one logging interceptor: $interceptors", 1, interceptors.count { it is SdkLogInterceptor })
@@ -333,8 +333,8 @@ class FirstLaunchWiringTest {
     fun requestsTimeOutAfterFifteenSeconds() {
         val client = ConnectionManager.getSyncClient()
 
-        assertEquals(15_000, client.connectTimeoutMillis())
-        assertEquals(15_000, client.readTimeoutMillis())
+        assertEquals(15_000, client.connectTimeoutMillis)
+        assertEquals(15_000, client.readTimeoutMillis)
     }
 
     /** SFY-28793: includeBodies only takes effect while logging is on. */

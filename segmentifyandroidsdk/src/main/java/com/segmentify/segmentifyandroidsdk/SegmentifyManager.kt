@@ -74,6 +74,7 @@ object SegmentifyManager {
     @JvmOverloads
     fun logStatus(isVisible: Boolean, includeBodies: Boolean = false) {
         clientPreferences?.setLogVisible(isVisible)
+        logBodies = isVisible && includeBodies
     }
 
     /** Whether the request log includes bodies; only while logging is on. */

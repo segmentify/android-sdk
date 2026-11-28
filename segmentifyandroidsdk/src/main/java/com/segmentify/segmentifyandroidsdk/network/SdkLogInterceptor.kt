@@ -5,9 +5,11 @@ import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
 
 /**
- * Logs a request only while [isVisible] says so. It is asked for every
- * request, so SegmentifyManager.logStatus takes effect at once instead of
- * only before the first request.
+ * Logs a request only while [isVisible] says so. Both flags are asked for
+ * every request, so SegmentifyManager.logStatus takes effect at once.
+ *
+ * Without [includeBodies] only the request line and the response status are
+ * logged: bodies carry the user's e-mail, phone and ids (SFY-28793).
  */
 internal class SdkLogInterceptor(
     private val isVisible: () -> Boolean,
@@ -15,9 +17,14 @@ internal class SdkLogInterceptor(
     logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT
 ) : Interceptor {
 
-    private val logging = HttpLoggingInterceptor(logger).setLevel(HttpLoggingInterceptor.Level.BODY)
+    private val basic = HttpLoggingInterceptor(logger).apply { level = HttpLoggingInterceptor.Level.BASIC }
+    private val withBodies = HttpLoggingInterceptor(logger).apply { level = HttpLoggingInterceptor.Level.BODY }
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        return if (isVisible()) logging.intercept(chain) else chain.proceed(chain.request())
+        return when {
+            !isVisible() -> chain.proceed(chain.request())
+            includeBodies() -> withBodies.intercept(chain)
+            else -> basic.intercept(chain)
+        }
     }
 }

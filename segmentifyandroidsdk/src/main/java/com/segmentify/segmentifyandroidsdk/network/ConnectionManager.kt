@@ -31,13 +31,19 @@ object ConnectionManager {
     internal const val NOT_CONFIGURED = "SegmentifyManager.config must be called before sending events"
     internal const val PUSH_NOT_CONFIGURED = "SegmentifyManager.setPushConfig must be called before sending push events"
 
-    private const val TIMEOUT_SECONDS = 60L
+    /** Analytics calls give up within seconds rather than hold a connection for a minute. */
+    private const val TIMEOUT_SECONDS = 15L
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             // The SDK's headers first, so that the log shows the request as it is sent.
             .addInterceptor(Interceptor { chain -> withSdkHeaders(chain) })
-            .addInterceptor(SdkLogInterceptor({ SegmentifyManager.clientPreferences?.isLogVisible() == true }))
+            .addInterceptor(
+                SdkLogInterceptor(
+                    isVisible = { SegmentifyManager.clientPreferences?.isLogVisible() == true },
+                    includeBodies = { SegmentifyManager.logBodies }
+                )
+            )
             .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()

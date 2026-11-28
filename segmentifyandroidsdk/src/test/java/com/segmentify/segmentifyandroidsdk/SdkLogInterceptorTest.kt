@@ -1,10 +1,10 @@
 package com.segmentify.segmentifyandroidsdk
 
 import com.segmentify.segmentifyandroidsdk.network.SdkLogInterceptor
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -47,7 +47,7 @@ class SdkLogInterceptorTest {
     /** An event with personal data in its body, as the SDK sends it. */
     private fun postEvent() {
         server.enqueue(MockResponse().setBody("{\"statusCode\":\"SUCCESS\",\"email\":\"answer@example.com\"}"))
-        val body = RequestBody.create(MediaType.parse("application/json"), "{\"email\":\"user@example.com\"}")
+        val body = "{\"email\":\"user@example.com\"}".toRequestBody("application/json".toMediaType())
         client.newCall(Request.Builder().url(server.url("/add/events/v1.json")).post(body).build()).execute().close()
     }
 
