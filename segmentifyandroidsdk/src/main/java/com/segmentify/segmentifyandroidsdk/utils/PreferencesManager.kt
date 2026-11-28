@@ -11,7 +11,7 @@ import com.google.gson.Gson
 abstract class PreferencesManager(targetContext: Context) {
     private val emptyString = ""
     private val preferenceName: String = FILE_NAME
-    protected val targetPreferences: SharedPreferences = targetContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
+    internal val targetPreferences: SharedPreferences = targetContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
     private val gson = Gson()
 
     companion object {
