@@ -11,6 +11,7 @@ import okhttp3.logging.HttpLoggingInterceptor
  */
 internal class SdkLogInterceptor(
     private val isVisible: () -> Boolean,
+    private val includeBodies: () -> Boolean = { false },
     logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT
 ) : Interceptor {
 

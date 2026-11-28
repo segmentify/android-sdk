@@ -67,9 +67,18 @@ object SegmentifyManager {
         this.configModel.dataCenterUrlPush = dataCenterUrlPush
     }
 
-    fun logStatus(isVisible: Boolean) {
+    /**
+     * Turns the SDK's request log on or off. Bodies carry the user's e-mail,
+     * phone and ids, so they are only logged with [includeBodies].
+     */
+    @JvmOverloads
+    fun logStatus(isVisible: Boolean, includeBodies: Boolean = false) {
         clientPreferences?.setLogVisible(isVisible)
     }
+
+    /** Whether the request log includes bodies; only while logging is on. */
+    @Volatile
+    internal var logBodies = false
 
     fun config(context: Context, appKey: String, dataCenterUrl: String, subDomain: String) {
 

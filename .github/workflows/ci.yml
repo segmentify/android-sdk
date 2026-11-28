@@ -30,6 +30,12 @@ jobs:
       - name: Unit tests
         run: ./gradlew :segmentifyandroidsdk:testDebugUnitTest --stacktrace
 
+      - name: One OkHttp version on the SDK's runtime classpath
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew -q :segmentifyandroidsdk:dependencies --configuration releaseRuntimeClasspath > okhttp-report.txt
+          python3 scripts/check_okhttp_versions.py okhttp-report.txt
+
       - name: Lint
         run: ./gradlew :segmentifyandroidsdk:lintDebug
 
