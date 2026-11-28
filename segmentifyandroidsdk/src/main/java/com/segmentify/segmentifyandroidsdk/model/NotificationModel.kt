@@ -15,10 +15,6 @@ class NotificationModel{
 
 
     init {
-        if(type != NotificationType.PERMISSION_INFO){
-            deviceToken = null
-        }
-
         osVersion = Build.VERSION.SDK_INT.toString()
         os = "ANDROID"
         providerType = "FIREBASE"
