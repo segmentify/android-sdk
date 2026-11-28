@@ -36,14 +36,6 @@ jobs:
           ./gradlew -q :segmentifyandroidsdk:dependencies --configuration releaseRuntimeClasspath > okhttp-report.txt
           python3 scripts/check_okhttp_versions.py okhttp-report.txt
 
-      - name: Dependencies of the published POM
-        if: ${{ !cancelled() }}
-        run: |
-          ./gradlew -q :segmentifyandroidsdk:generatePomFileForMavenAndroidPublication
-          pom=segmentifyandroidsdk/build/publications/mavenAndroid/pom-default.xml
-          cat "$pom"
-          python3 scripts/check_okhttp_versions.py "$pom" || true
-
       - name: Lint
         run: ./gradlew :segmentifyandroidsdk:lintDebug
 
