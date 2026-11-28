@@ -17,8 +17,10 @@ internal class SdkLogInterceptor(
     logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT
 ) : Interceptor {
 
-    private val basic = HttpLoggingInterceptor(logger).apply { level = HttpLoggingInterceptor.Level.BASIC }
-    private val withBodies = HttpLoggingInterceptor(logger).apply { level = HttpLoggingInterceptor.Level.BODY }
+    // setLevel, not `level =`: the app brings its own OkHttp, and OkHttp 3 has
+    // no level(Level) setter (scripts/check_okhttp3_compat.sh).
+    private val basic = HttpLoggingInterceptor(logger).setLevel(HttpLoggingInterceptor.Level.BASIC)
+    private val withBodies = HttpLoggingInterceptor(logger).setLevel(HttpLoggingInterceptor.Level.BODY)
 
     override fun intercept(chain: Interceptor.Chain): Response {
         return when {

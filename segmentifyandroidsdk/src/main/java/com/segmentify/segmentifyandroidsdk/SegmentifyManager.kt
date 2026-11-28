@@ -73,9 +73,18 @@ object SegmentifyManager {
      */
     @JvmOverloads
     fun logStatus(isVisible: Boolean, includeBodies: Boolean = false) {
-        clientPreferences?.setLogVisible(isVisible)
+        val preferences = clientPreferences
+        if (preferences == null) {
+            logVisibleBeforeConfig = isVisible
+        } else {
+            preferences.setLogVisible(isVisible)
+        }
         logBodies = isVisible && includeBodies
     }
+
+    /** A logStatus call made before config(); config() stores it. */
+    @Volatile
+    private var logVisibleBeforeConfig: Boolean? = null
 
     /** Whether the request log includes bodies; only while logging is on. */
     @Volatile
@@ -89,6 +98,10 @@ object SegmentifyManager {
         }
 
         clientPreferences = ClientPreferences(context)
+        logVisibleBeforeConfig?.let {
+            clientPreferences?.setLogVisible(it)
+            logVisibleBeforeConfig = null
+        }
         clientPreferences?.getSessionKeepSeconds()!!
         SegmentifyUserAgent.init(context)
         this.configModel.apiKey = appKey
