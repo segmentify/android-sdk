@@ -12,7 +12,12 @@ class NotificationModel{
     var interactionId:String? = null
     var sdkVersion:String? = null
     var correlationId:String? = null
-    private  var userId : String?=null
+    // Unifonic reference ids sent back on VIEW/CLICK so the report rows are tied to the send request and the device
+    var mccCampaignId:String? = null
+    var notificationId:String? = null
+    var subscriptionId:String? = null
+    // the stored SDK user by default; a push's own userId replaces it on VIEW/CLICK
+    var userId : String?=null
     private  var osVersion:String?=null
     private  var os:String?=null
     private  var providerType:String?=null
@@ -35,14 +40,15 @@ class NotificationModel{
     companion object {
         /**
          * Builds a VIEW/CLICK model from a Segmentify push's data map (RemoteMessage.getData()),
-         * copying instanceId and correlationId so shown/clicked can be tied to the send request.
+         * copying instanceId and the reference ids (correlationId, mccCampaignId, notificationId, subscriptionId,
+         * userId) so shown/clicked can be tied to the send request and the device.
          */
         @JvmStatic
         fun fromPushData(data: Map<String, String?>?, type: NotificationType): NotificationModel {
             val model = NotificationModel()
             model.type = type
             model.instanceId = data?.get("instanceId")
-            model.correlationId = PushInteraction.correlationIdFrom(data)
+            PushInteraction.applyReferenceIds(model, data)
             return model
         }
     }

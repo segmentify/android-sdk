@@ -23,10 +23,13 @@ import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager;
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushPayload;
+import com.segmentify.segmentifyandroidsdk.utils.PushInteraction;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -46,10 +49,10 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             SegmentifyPushPayload payload = SegmentifyPushPayload.from(remoteMessage.getData());
 
             if (!payload.getTitle().isEmpty() || !payload.getMessage().isEmpty()) {
-                sendNotification(payload.getMessage(), payload.getTitle(), payload.getTargetUrl(), payload.getImage(), payload.getIcon(), payload.getInstanceId(), payload.getCorrelationId());
+                sendNotification(payload.getMessage(), payload.getTitle(), payload.getTargetUrl(), payload.getImage(), payload.getIcon(), payload.getInstanceId(), referenceIds(payload));
             }
 
-            // Sends VIEW with instanceId and correlationId (if the push has an instanceId)
+            // Sends VIEW with instanceId and the reference ids (if the push has an instanceId)
             SegmentifyManager.INSTANCE.handlePushReceived(payload);
         }
     }
@@ -73,7 +76,18 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
         // TODO: Implement this method to send token to your app server.
     }
 
-    private void sendNotification(String messageBody, String title, String deepLink, String image, String icon, String instanceId, String correlationId) {
+    // Reference ids the CLICK must send back (correlationId, mccCampaignId, notificationId, subscriptionId, userId)
+    private static Map<String, String> referenceIds(SegmentifyPushPayload payload) {
+        Map<String, String> ids = new HashMap<>();
+        ids.put(PushInteraction.CORRELATION_ID_KEY, payload.getCorrelationId());
+        ids.put(PushInteraction.MCC_CAMPAIGN_ID_KEY, payload.getMccCampaignId());
+        ids.put(PushInteraction.NOTIFICATION_ID_KEY, payload.getNotificationId());
+        ids.put(PushInteraction.SUBSCRIPTION_ID_KEY, payload.getSubscriptionId());
+        ids.put(PushInteraction.USER_ID_KEY, payload.getUserId());
+        return ids;
+    }
+
+    private void sendNotification(String messageBody, String title, String deepLink, String image, String icon, String instanceId, Map<String, String> referenceIds) {
         // Load images on background thread to avoid NetworkOnMainThreadException
         IMAGE_EXECUTOR.execute(() -> {
             try {
@@ -92,8 +106,10 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
                     intent.putExtra("instanceId", instanceId);
                 }
 
-                if (correlationId != null) {
-                    intent.putExtra("correlationId", correlationId);
+                for (Map.Entry<String, String> id : referenceIds.entrySet()) {
+                    if (id.getValue() != null) {
+                        intent.putExtra(id.getKey(), id.getValue());
+                    }
                 }
 
                 int requestCode = (int) System.currentTimeMillis();

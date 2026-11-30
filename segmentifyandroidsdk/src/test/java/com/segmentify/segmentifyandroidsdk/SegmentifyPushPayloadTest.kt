@@ -127,4 +127,30 @@ class SegmentifyPushPayloadTest {
         assertNull(SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1", "correlationId" to "")).correlationId)
         assertNull(SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1")).correlationId)
     }
+
+    @Test
+    fun unifonicReferenceIdsAreReadAndBlankIsMissing() {
+        val payload = SegmentifyPushPayload.from(mapOf(
+            "instanceId" to "ins-1",
+            "correlationId" to "corr-1",
+            "mccCampaignId" to "mcc-1",
+            "notificationId" to "notif-1",
+            "subscriptionId" to "sub-1",
+            "userId" to "user-1"
+        ))
+        assertEquals("mcc-1", payload.mccCampaignId)
+        assertEquals("notif-1", payload.notificationId)
+        assertEquals("sub-1", payload.subscriptionId)
+        assertEquals("user-1", payload.userId)
+
+        val blank = SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1", "mccCampaignId" to "", "notificationId" to " ", "subscriptionId" to ""))
+        assertNull(blank.mccCampaignId)
+        assertNull(blank.notificationId)
+        assertNull(blank.subscriptionId)
+
+        val missing = SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1"))
+        assertNull(missing.mccCampaignId)
+        assertNull(missing.notificationId)
+        assertNull(missing.subscriptionId)
+    }
 }

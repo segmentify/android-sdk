@@ -1001,21 +1001,21 @@ object SegmentifyManager {
 
     fun handlePushReceived(payload: SegmentifyPushPayload) {
         PushInteraction.onPushReceived(payload) { type, instanceId ->
-            sendPushInteraction(type, instanceId, payload.correlationId)
+            sendPushInteraction(type, instanceId, payload)
         }
     }
 
     fun handlePushClicked(payload: SegmentifyPushPayload) {
         PushInteraction.onPushClicked(payload) { type, instanceId ->
-            sendPushInteraction(type, instanceId, payload.correlationId)
+            sendPushInteraction(type, instanceId, payload)
         }
     }
 
-    private fun sendPushInteraction(type: NotificationType, instanceId: String, correlationId: String?) {
+    private fun sendPushInteraction(type: NotificationType, instanceId: String, payload: SegmentifyPushPayload) {
         val notificationModel = NotificationModel()
         notificationModel.type = type
         notificationModel.instanceId = instanceId
-        notificationModel.correlationId = correlationId
+        PushInteraction.applyReferenceIds(notificationModel, payload)
         sendNotificationInteraction(notificationModel)
     }
 
@@ -1025,7 +1025,7 @@ object SegmentifyManager {
             SegmentifyLogger.printErrorLog("SDK is not configured, call SegmentifyManager.config first")
             return
         }
-        notificationModel.correlationId = PushInteraction.normalizeCorrelationId(notificationModel.correlationId)
+        PushInteraction.normalizeReferenceIds(notificationModel)
 
         if (notificationModel.type == NotificationType.VIEW) {
             if (notificationModel.instanceId.isNullOrEmpty()) {

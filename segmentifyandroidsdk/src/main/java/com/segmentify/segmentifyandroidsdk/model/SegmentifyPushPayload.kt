@@ -27,6 +27,10 @@ data class SegmentifyPushPayload(
     val userId: String? = null,
     // push-sender sends "" when there is none; value() treats blank as missing
     val correlationId: String? = null,
+    // Unifonic reference ids; push-sender sends them only for Unifonic accounts
+    val mccCampaignId: String? = null,
+    val notificationId: String? = null,
+    val subscriptionId: String? = null,
     val actions: List<SegmentifyPushAction> = emptyList(),
     val actionUrls: List<String> = emptyList()
 ) {
@@ -57,6 +61,9 @@ data class SegmentifyPushPayload(
                 dataCenterUrl = value("dataCenterUrl"),
                 userId = value("userId"),
                 correlationId = value("correlationId"),
+                mccCampaignId = value("mccCampaignId"),
+                notificationId = value("notificationId"),
+                subscriptionId = value("subscriptionId"),
                 actions = parseArray(value("actions")).mapNotNull { toAction(it) },
                 actionUrls = parseArray(value("actionUrls")).mapNotNull { toUrl(it) }
             )
