@@ -82,7 +82,7 @@ implementation 'com.google.code.gson:gson:2.8.9'
 
 If your app already uses newer versions, keep them. Use the same version for `okhttp` and `logging-interceptor`.
 
-A Java-only app also needs `org.jetbrains.kotlin:kotlin-stdlib:2.2.0` or newer; a Kotlin app already has it.
+The SDK is built with Kotlin 2.2.0. An app on Kotlin 2.2 or newer already has the Kotlin library it needs; a Java-only app, or one on an older Kotlin, adds `org.jetbrains.kotlin:kotlin-stdlib:2.2.0` or newer.
 
 Without these libraries the app builds, then fails with `NoClassDefFoundError` the first time it calls the SDK.
 
