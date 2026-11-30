@@ -8,6 +8,7 @@ import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseModel
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
 import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
+import com.segmentify.segmentifyandroidsdk.utils.EventFieldRules
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
 import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
@@ -185,7 +186,38 @@ internal object EventController {
         }
     }
 
+    /**
+     * Puts the basket step in the form the backend accepts. False when it is
+     * not a basket step: the event must not be sent, because the backend would
+     * reject the whole call (SFY-29151).
+     */
+    internal fun prepare(basketModel: BasketModel): Boolean {
+        val step = EventFieldRules.basketStep(basketModel.step)
+        if (step == null) {
+            SegmentifyLogger.printErrorLog("Basket event not sent: step must be add, remove or clear, but was \"${basketModel.step}\"")
+            return false
+        }
+        basketModel.step = step
+        return true
+    }
+
+    /**
+     * Puts the birth date in the form the backend accepts, and leaves it out
+     * when it is not a date: the rest of the user event is still sent (SFY-29151).
+     */
+    internal fun prepare(userModel: UserModel) {
+        val given = userModel.birthDate ?: return
+        val birthDate = EventFieldRules.birthDate(given)
+        if (birthDate == null) {
+            SegmentifyLogger.printErrorLog("birthDate left out of the user event: expected dd.MM.yyyy or yyyy-MM-dd, but was \"$given\"")
+        }
+        userModel.birthDate = birthDate
+    }
+
     fun sendAddOrRemoveBasket(basketModel: BasketModel){
+        if (!prepare(basketModel)) {
+            return
+        }
 
         whenSessionReady(basketModel) {
 
@@ -216,6 +248,7 @@ internal object EventController {
     }
 
     fun sendUserOperation(userModel: UserModel){
+        prepare(userModel)
 
         whenSessionReady(userModel) {
 
