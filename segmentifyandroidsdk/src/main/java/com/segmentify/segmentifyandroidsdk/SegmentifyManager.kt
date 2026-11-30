@@ -24,29 +24,36 @@ object SegmentifyManager {
     var clientPreferences: ClientPreferences? = null
     var configModel = ConfigModel()
     var segmentifyObject = SegmentifyObject()
-    var clickedBanners: LinkedList<ClickedBannerObject> = LinkedList()
+    private val clickedBannersLock = Any()
+    private var clicked = LinkedList<ClickedBannerObject>()
+
+    /**
+     * The banners the user clicked, oldest first, sent with product views,
+     * baskets and checkouts. Clicks and events come from any thread, so the
+     * list is guarded and reading it returns a copy: an event keeps the
+     * banners clicked before it was sent (SFY-28794).
+     */
+    var clickedBanners: LinkedList<ClickedBannerObject>
+        get() = synchronized(clickedBannersLock) { LinkedList(clicked) }
+        set(value) = synchronized(clickedBannersLock) { clicked = LinkedList(value) }
 
     private fun addClickedBanner(banner: BannerOperationsModel) {
-
-        clickedBanners.forEach {
-            if (it.group.equals(banner.group) &&
-                    it.title.equals(banner.title) &&
-                    it.order!!.equals(banner.order)) {
+        synchronized(clickedBannersLock) {
+            val known = clicked.any {
+                it.group == banner.group && it.title == banner.title && it.order == banner.order
+            }
+            if (known) {
                 return
             }
+            if (clicked.size > 20) {
+                clicked.removeFirst()
+            }
+            val cbo = ClickedBannerObject()
+            cbo.group = banner.group
+            cbo.order = banner.order
+            cbo.title = banner.title
+            clicked.add(cbo)
         }
-
-        if (clickedBanners.size > 20) {
-            clickedBanners.removeFirst()
-        }
-
-        val cbo = ClickedBannerObject()
-        cbo.group = banner.group
-        cbo.order = banner.order
-        cbo.title = banner.title
-
-
-        clickedBanners.add(cbo)
     }
 
     fun setSessionKeepSecond(sessionKeepSecond: Int) {
@@ -67,9 +74,28 @@ object SegmentifyManager {
         this.configModel.dataCenterUrlPush = dataCenterUrlPush
     }
 
-    fun logStatus(isVisible: Boolean) {
-        clientPreferences?.setLogVisible(isVisible)
+    /**
+     * Turns the SDK's request log on or off. Bodies carry the user's e-mail,
+     * phone and ids, so they are only logged with [includeBodies].
+     */
+    @JvmOverloads
+    fun logStatus(isVisible: Boolean, includeBodies: Boolean = false) {
+        val preferences = clientPreferences
+        if (preferences == null) {
+            logVisibleBeforeConfig = isVisible
+        } else {
+            preferences.setLogVisible(isVisible)
+        }
+        logBodies = isVisible && includeBodies
     }
+
+    /** A logStatus call made before config(); config() stores it. */
+    @Volatile
+    private var logVisibleBeforeConfig: Boolean? = null
+
+    /** Whether the request log includes bodies; only while logging is on. */
+    @Volatile
+    internal var logBodies = false
 
     fun config(context: Context, appKey: String, dataCenterUrl: String, subDomain: String) {
 
@@ -79,6 +105,10 @@ object SegmentifyManager {
         }
 
         clientPreferences = ClientPreferences(context)
+        logVisibleBeforeConfig?.let {
+            clientPreferences?.setLogVisible(it)
+            logVisibleBeforeConfig = null
+        }
         clientPreferences?.getSessionKeepSeconds()!!
         SegmentifyUserAgent.init(context)
         this.configModel.apiKey = appKey
@@ -859,12 +889,6 @@ object SegmentifyManager {
         userModel.smsNtf = smsNtf
         userModel.whatsappNtf = whatsappNtf
 
-
-
-        //Email ve userName kaydedebilmek için
-
-        clientPreferences?.setUserName(username.toString())
-        clientPreferences?.setEmail(email.toString())
 
 
         EventController.sendUserOperation(userModel)

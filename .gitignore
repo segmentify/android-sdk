@@ -47,3 +47,4 @@ keystores/
 
 # vim temp files
 *.swp
+.DS_Store
