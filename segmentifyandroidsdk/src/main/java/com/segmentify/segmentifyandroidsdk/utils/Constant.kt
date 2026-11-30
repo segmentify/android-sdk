@@ -30,7 +30,8 @@ class Constant {
         val userUnsubscribeEventName = "USER_UNSUBSCRIBE"
 
         //Steps
-        val customerInformationStep = "customer"
+        // commons CheckoutStepValue; "customer" made gandalf reject the whole call (SFY-29151).
+        val customerInformationStep = "customer-info"
         val viewBasketStep = "view-basket"
         val paymentInformationStep = "payment-info"
         val paymentPurchaseStep = "purchase"
