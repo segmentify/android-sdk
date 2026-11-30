@@ -1,0 +1,176 @@
+package com.segmentify.minimumdependencies
+
+import android.os.Looper
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.segmentify.segmentifyandroidsdk.SegmentifyManager
+import com.segmentify.segmentifyandroidsdk.model.PageModel
+import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
+import com.segmentify.segmentifyandroidsdk.model.UserModel
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.AfterClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * SFY-29145: the SDK's public API, end to end, on the oldest Retrofit, OkHttp
+ * and Gson the README lists. Only the backend is replaced, by a local server.
+ *
+ * This module sees the SDK as an app does: public API only, and none of the
+ * SDK's own dependencies.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MinimumDependenciesTest {
+
+    companion object {
+        private val server = MockWebServer()
+        private val events = CopyOnWriteArrayList<JsonObject>()
+
+        @Volatile
+        private var eventStatus = 200
+
+        @Volatile
+        private var eventBody = ""
+
+        @BeforeClass
+        @JvmStatic
+        fun startServer() {
+            server.setDispatcher(object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path ?: ""
+                    if (path.startsWith("/get/key")) {
+                        val keys = if (path.contains("count=2")) "[\"user-1\",\"session-1\"]" else "[\"session-1\"]"
+                        return MockResponse().setBody(keys)
+                    }
+                    events.add(JsonParser.parseString(request.body.readUtf8()).asJsonObject)
+                    return MockResponse().setResponseCode(eventStatus).setBody(eventBody)
+                }
+            })
+            server.start()
+        }
+
+        @AfterClass
+        @JvmStatic
+        fun stopServer() {
+            server.shutdown()
+        }
+    }
+
+    private val loaded = mutableListOf<ArrayList<RecommendationModel>>()
+    private val errors = mutableListOf<SegmentifyException>()
+
+    private val callback = object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
+            loaded.add(data)
+        }
+
+        override fun onError(error: SegmentifyException) {
+            errors.add(error)
+        }
+    }
+
+    @Before
+    fun configure() {
+        events.clear()
+        eventStatus = 200
+        eventBody = fixture("add-events-success")
+        val dataCenterUrl = server.url("/").toString().removeSuffix("/")
+        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
+        // With bodies: the logging interceptor runs in full on every request.
+        SegmentifyManager.logStatus(true, includeBodies = true)
+    }
+
+    private fun fixture(name: String): String {
+        val stream = javaClass.classLoader!!.getResourceAsStream("contract/$name.json")
+            ?: throw AssertionError("missing fixture contract/$name.json")
+        return stream.reader().use { it.readText() }
+    }
+
+    /** Retrofit delivers callbacks on the main looper, which Robolectric only runs on request. */
+    private fun await(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertTrue("timed out waiting for $what; errors: ${errors.map { it.message }}", condition())
+    }
+
+    private fun sendPageView() {
+        val page = PageModel()
+        page.category = "Home Page"
+        SegmentifyManager.sendPageView(page, callback)
+    }
+
+    @Test
+    fun theTestsRunOnTheMinimumOkHttp() {
+        assertEquals("okhttp/3.14.9", okhttp3.internal.Version.userAgent())
+    }
+
+    @Test
+    fun aPageViewIsSentAndItsRecommendationIsRead() {
+        sendPageView()
+
+        await("the page view callback") { loaded.size == 1 || errors.isNotEmpty() }
+
+        assertTrue("errors: ${errors.map { it.message }}", errors.isEmpty())
+        assertEquals("PAGE_VIEW", events.single().get("name").asString)
+        assertEquals("user-1", events.single().get("userId").asString)
+        val recommendation = loaded.single().single()
+        assertEquals("scn_contract_1", recommendation.instanceId)
+        val productIds = recommendation.products!!.map { it.productId }
+        assertTrue("$productIds", productIds.containsAll(listOf("s1", "p1")))
+    }
+
+    @Test
+    fun aServerErrorReachesTheAppWithItsStatus() {
+        eventStatus = 500
+        eventBody = ""
+
+        sendPageView()
+
+        await("the error callback") { errors.size == 1 || loaded.isNotEmpty() }
+
+        assertEquals(500, errors.single().httpStatus)
+        assertTrue(loaded.isEmpty())
+    }
+
+    @Test
+    fun aRejectedEventReachesTheAppWithTheBackendsReason() {
+        eventBody = fixture("add-events-rejected")
+
+        sendPageView()
+
+        await("the error callback") { errors.size == 1 || loaded.isNotEmpty() }
+
+        assertEquals("NO_USERID", errors.single().statusCode)
+    }
+
+    @Test
+    fun aUserEventIsSentWithItsFields() {
+        val user = UserModel()
+        user.email = "user@example.com"
+        user.mobilePhone = "+905550000000"
+        SegmentifyManager.sendUserRegister(user)
+
+        await("the user event") { events.size == 1 }
+
+        assertEquals("USER_OPERATIONS", events.single().get("name").asString)
+        assertEquals("+905550000000", events.single().get("phone").asString)
+    }
+}
