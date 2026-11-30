@@ -42,6 +42,14 @@ jobs:
           ./gradlew -q :segmentifyandroidsdk:compileReleaseKotlin
           scripts/check_okhttp3_compat.sh segmentifyandroidsdk/build/tmp/kotlin-classes/release
 
+      - name: The SDK works on the minimum Retrofit, OkHttp and Gson
+        if: ${{ !cancelled() }}
+        run: ./gradlew :minimum-dependencies:testDebugUnitTest --stacktrace
+
+      - name: README lists the minimum dependencies that are tested
+        if: ${{ !cancelled() }}
+        run: ./gradlew -q :minimum-dependencies:checkReadmeDependencies
+
       - name: Lint
         run: ./gradlew :segmentifyandroidsdk:lintDebug
 
@@ -61,5 +69,7 @@ jobs:
           path: |
             segmentifyandroidsdk/build/reports
             segmentifyandroidsdk/build/test-results
+            minimum-dependencies/build/reports
+            minimum-dependencies/build/test-results
             app/build/outputs/mapping
           if-no-files-found: ignore
