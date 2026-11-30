@@ -74,9 +74,28 @@ object SegmentifyManager {
         this.configModel.dataCenterUrlPush = dataCenterUrlPush
     }
 
-    fun logStatus(isVisible: Boolean) {
-        clientPreferences?.setLogVisible(isVisible)
+    /**
+     * Turns the SDK's request log on or off. Bodies carry the user's e-mail,
+     * phone and ids, so they are only logged with [includeBodies].
+     */
+    @JvmOverloads
+    fun logStatus(isVisible: Boolean, includeBodies: Boolean = false) {
+        val preferences = clientPreferences
+        if (preferences == null) {
+            logVisibleBeforeConfig = isVisible
+        } else {
+            preferences.setLogVisible(isVisible)
+        }
+        logBodies = isVisible && includeBodies
     }
+
+    /** A logStatus call made before config(); config() stores it. */
+    @Volatile
+    private var logVisibleBeforeConfig: Boolean? = null
+
+    /** Whether the request log includes bodies; only while logging is on. */
+    @Volatile
+    internal var logBodies = false
 
     fun config(context: Context, appKey: String, dataCenterUrl: String, subDomain: String) {
 
@@ -86,6 +105,10 @@ object SegmentifyManager {
         }
 
         clientPreferences = ClientPreferences(context)
+        logVisibleBeforeConfig?.let {
+            clientPreferences?.setLogVisible(it)
+            logVisibleBeforeConfig = null
+        }
         clientPreferences?.getSessionKeepSeconds()!!
         SegmentifyUserAgent.init(context)
         this.configModel.apiKey = appKey
@@ -866,12 +889,6 @@ object SegmentifyManager {
         userModel.smsNtf = smsNtf
         userModel.whatsappNtf = whatsappNtf
 
-
-
-        //Email ve userName kaydedebilmek için
-
-        clientPreferences?.setUserName(username.toString())
-        clientPreferences?.setEmail(email.toString())
 
 
         EventController.sendUserOperation(userModel)
