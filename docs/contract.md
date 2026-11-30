@@ -231,17 +231,17 @@ Checked against `segmentifyandroidsdk/src/main` on `master` (30 November 2026).
 
 ### 4.1 Requests the backend rejects
 
+An unknown enum value or a wrong type fails the parse of the whole body, so gandalf answers `NO_EVENT` and **every event in that call is lost**.
+
 | Gap | Effect |
 |---|---|
-| `sendCustomerInformation` sends checkout `step: "customer"` (`Constant.customerInformationStep`); commons only knows `customer-info` | The body fails to parse, so gandalf answers `NO_EVENT` and **every event in that call is lost**. Track: SFY-29151 |
-| `sendAddOrRemoveBasket(basketStep: String, …)` passes the host's string through | Anything other than `add`, `remove` or `clear` (for example `ADD`) fails the parse the same way |
-| `UserModel.birthDate` is passed through as given | A value not in `dd.MM.yyyy` fails the parse the same way |
+| `sendAddOrRemoveBasket(basketStep: String, …)` passes the host's string through | Anything other than `add`, `remove` or `clear` (for example `ADD`) fails the parse |
+| `UserModel.birthDate` is passed through as given | A value not in `dd.MM.yyyy` fails the parse |
 
 ### 4.2 Fields the backend never sees
 
 | Field | Why |
 |---|---|
-| `mobilePhone` | Serialised as `mobilePhone`; commons reads `phone`, so the phone number is lost |
 | `age`, `advertisingIdentifier`, `appVersion`, `noUpdate`, `quantity` (on product views) | Sent, but no commons event has them, so gandalf drops them |
 
 ### 4.3 Response sections this SDK ignores
@@ -257,5 +257,7 @@ Checked against `segmentifyandroidsdk/src/main` on `master` (30 November 2026).
 ### 4.4 Already matching
 
 - Event names (`name` through `@SerializedName`), `userId`, `sessionId`, `device`/`os` (`android`), `osversion`, `lang`, `currency`, `region`, `params`, `sdkVersion`, `testMode`.
-- The other checkout steps, user steps, interaction (`widgetViewStep` → `step`, `type`) and banner (`bannerType` → `type`) values.
+- Every checkout step, including `customer-info` for `sendCustomerInformation` (it was `customer` before SFY-29151, which the backend rejected).
+- `UserModel.mobilePhone` is sent as `phone` (since SFY-29151; it was sent as `mobilePhone` before, which the backend does not read).
+- User steps, interaction (`widgetViewStep` → `step`, `type`) and banner (`bannerType` → `type`) values.
 - `statusCode` other than `SUCCESS` is reported as a failure (SFY-28788).
