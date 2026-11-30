@@ -74,6 +74,19 @@ To learn more about how to integrate Segmentify Android SDK to your application,
 
 For other integrations you can check [Master Integration](https://www.segmentify.com/dev/) guide too.
 
+### Logging
+
+The SDK's request log is off unless you turn it on. With logging on it writes the request line and the response status of each call. Request and response bodies carry your users' e-mail addresses, phone numbers and ids, so they are only logged when you ask for them, and best only in debug builds:
+
+```kotlin
+if (BuildConfig.DEBUG) {
+    SegmentifyManager.logStatus(true)                        // request lines and statuses
+    // SegmentifyManager.logStatus(true, includeBodies = true) // also bodies
+}
+```
+
+`logStatus` can be called before or after `config`.
+
 
 
 ## License
