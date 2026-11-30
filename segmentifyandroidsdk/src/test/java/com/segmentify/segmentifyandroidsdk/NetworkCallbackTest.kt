@@ -4,7 +4,7 @@ import com.segmentify.segmentifyandroidsdk.model.EventResponseModel
 import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import okhttp3.Request
-import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Timeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,7 +59,7 @@ class NetworkCallbackTest {
     }
 
     private companion object {
-        fun serverError(): Response<String> = Response.error(500, ResponseBody.create(null, ""))
+        fun serverError(): Response<String> = Response.error(500, "".toResponseBody(null))
     }
 
     @Test

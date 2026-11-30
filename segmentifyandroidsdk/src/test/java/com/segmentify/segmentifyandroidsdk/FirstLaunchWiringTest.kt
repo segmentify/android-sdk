@@ -18,6 +18,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
@@ -63,7 +64,7 @@ class FirstLaunchWiringTest {
         @BeforeClass
         @JvmStatic
         fun startServer() {
-            server.setDispatcher(object : Dispatcher() {
+            server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path ?: ""
                     userAgents.add(request.getHeader("User-Agent"))
@@ -77,7 +78,7 @@ class FirstLaunchWiringTest {
                     events.add(JsonParser.parseString(request.body.readUtf8()).asJsonObject)
                     return MockResponse().setResponseCode(eventStatus).setBody(eventBody)
                 }
-            })
+            }
             server.start()
         }
 
@@ -234,7 +235,7 @@ class FirstLaunchWiringTest {
         configureAndSendPageView()
         await("the page view callback") { loaded == 1 }
 
-        val interceptors = ConnectionManager.getSyncClient().interceptors()
+        val interceptors = ConnectionManager.getSyncClient().interceptors
 
         assertTrue("logging interceptor: $interceptors", interceptors.last() is SdkLogInterceptor)
         assertEquals("one logging interceptor: $interceptors", 1, interceptors.count { it is SdkLogInterceptor })
@@ -325,5 +326,28 @@ class FirstLaunchWiringTest {
         sendPageViewAndWait(2)
 
         assertEquals("session-2", events[1].get("sessionId").asString)
+    }
+
+    /** SFY-28793: analytics calls give up within seconds, not a minute. */
+    @Test
+    fun requestsTimeOutAfterFifteenSeconds() {
+        val client = ConnectionManager.getSyncClient()
+
+        assertEquals(15_000, client.connectTimeoutMillis)
+        assertEquals(15_000, client.readTimeoutMillis)
+    }
+
+    /** SFY-28793: includeBodies only takes effect while logging is on. */
+    @Test
+    fun bodiesAreLoggedOnlyWhenLoggingIsOnAndBodiesAreAskedFor() {
+        SegmentifyManager.logStatus(true)
+        assertFalse(SegmentifyManager.logBodies)
+
+        SegmentifyManager.logStatus(true, includeBodies = true)
+        assertTrue(SegmentifyManager.logBodies)
+
+        SegmentifyManager.logStatus(false, includeBodies = true)
+        assertFalse(SegmentifyManager.logBodies)
+        SegmentifyManager.logStatus(false)
     }
 }
