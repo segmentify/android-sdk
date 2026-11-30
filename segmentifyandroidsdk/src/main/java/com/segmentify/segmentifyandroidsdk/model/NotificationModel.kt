@@ -15,7 +15,8 @@ class NotificationModel{
 
 
     init {
-        osVersion = Build.VERSION.SDK_INT.toString()
+        // The Android version (for example "14"), as events send it (SFY-28794).
+        osVersion = Build.VERSION.RELEASE
         os = "ANDROID"
         providerType = "FIREBASE"
 
