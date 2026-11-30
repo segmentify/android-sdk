@@ -68,6 +68,26 @@ Buildr :
 ```
 
 
+### Dependencies you add yourself
+
+The published SDK does not list its dependencies, so Gradle does not add them for you. Your app must have these libraries, at these versions or newer:
+
+```groovy
+implementation 'com.squareup.retrofit2:retrofit:2.9.0'
+implementation 'com.squareup.retrofit2:converter-gson:2.9.0'
+implementation 'com.squareup.okhttp3:okhttp:3.14.9'
+implementation 'com.squareup.okhttp3:logging-interceptor:3.14.9'
+implementation 'com.google.code.gson:gson:2.8.9'
+```
+
+If your app already uses newer versions, keep them. Use the same version for `okhttp` and `logging-interceptor`.
+
+A Java-only app also needs `org.jetbrains.kotlin:kotlin-stdlib:2.2.0` or newer; a Kotlin app already has it.
+
+Without these libraries the app builds, then fails with `NoClassDefFoundError` the first time it calls the SDK.
+
+Every change to the SDK is tested on exactly the versions above (the `minimum-dependencies` module) and on the newest ones the SDK is built with (Retrofit 2.11.0, OkHttp 4.12.0, Gson 2.10.1).
+
 ## Usage
 
 To learn more about how to integrate Segmentify Android SDK to your application, please check [Integration Guide](https://www.segmentify.com/dev/integration_android/).

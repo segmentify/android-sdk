@@ -111,11 +111,18 @@ class MinimumDependenciesTest {
         assertTrue("timed out waiting for $what; errors: ${errors.map { it.message }}", condition())
     }
 
-    private fun sendPageView() {
+    private fun sendPageView(category: String) {
         val page = PageModel()
-        page.category = "Home Page"
+        page.category = category
         SegmentifyManager.sendPageView(page, callback)
     }
+
+    /**
+     * This test's events. The server is shared and the SDK retries failed
+     * calls, so an earlier test's event can still arrive during this one.
+     */
+    private fun eventsWith(key: String, value: String): List<JsonObject> =
+        events.filter { it.get(key)?.takeIf { field -> field.isJsonPrimitive }?.asString == value }
 
     @Test
     fun theTestsRunOnTheMinimumOkHttp() {
@@ -124,13 +131,14 @@ class MinimumDependenciesTest {
 
     @Test
     fun aPageViewIsSentAndItsRecommendationIsRead() {
-        sendPageView()
+        sendPageView("Recommendation Page")
 
         await("the page view callback") { loaded.size == 1 || errors.isNotEmpty() }
 
         assertTrue("errors: ${errors.map { it.message }}", errors.isEmpty())
-        assertEquals("PAGE_VIEW", events.single().get("name").asString)
-        assertEquals("user-1", events.single().get("userId").asString)
+        val event = eventsWith("category", "Recommendation Page").single()
+        assertEquals("PAGE_VIEW", event.get("name").asString)
+        assertEquals("user-1", event.get("userId").asString)
         val recommendation = loaded.single().single()
         assertEquals("scn_contract_1", recommendation.instanceId)
         val productIds = recommendation.products!!.map { it.productId }
@@ -142,7 +150,7 @@ class MinimumDependenciesTest {
         eventStatus = 500
         eventBody = ""
 
-        sendPageView()
+        sendPageView("Server Error Page")
 
         await("the error callback") { errors.size == 1 || loaded.isNotEmpty() }
 
@@ -154,7 +162,7 @@ class MinimumDependenciesTest {
     fun aRejectedEventReachesTheAppWithTheBackendsReason() {
         eventBody = fixture("add-events-rejected")
 
-        sendPageView()
+        sendPageView("Rejected Page")
 
         await("the error callback") { errors.size == 1 || loaded.isNotEmpty() }
 
@@ -168,9 +176,10 @@ class MinimumDependenciesTest {
         user.mobilePhone = "+905550000000"
         SegmentifyManager.sendUserRegister(user)
 
-        await("the user event") { events.size == 1 }
+        await("the user event") { eventsWith("name", "USER_OPERATIONS").isNotEmpty() }
 
-        assertEquals("USER_OPERATIONS", events.single().get("name").asString)
-        assertEquals("+905550000000", events.single().get("phone").asString)
+        val event = eventsWith("name", "USER_OPERATIONS").first()
+        assertEquals("user@example.com", event.get("email").asString)
+        assertEquals("+905550000000", event.get("phone").asString)
     }
 }
