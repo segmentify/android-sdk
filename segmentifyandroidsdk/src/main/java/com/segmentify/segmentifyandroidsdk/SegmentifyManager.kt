@@ -884,12 +884,6 @@ object SegmentifyManager {
 
 
 
-        //Email ve userName kaydedebilmek için
-
-        clientPreferences?.setUserName(username.toString())
-        clientPreferences?.setEmail(email.toString())
-
-
         EventController.sendUserOperation(userModel)
     }
 
