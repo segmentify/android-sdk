@@ -8,7 +8,7 @@ public class MyApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        // if you are using push module make sure to call SegmentifyManager.Instance.setPushConfig first
+        // Push module: setPushConfig can be called before or after config.
         // Defaults are the original Segmentify demo values. To test another environment,
         // override segmentify.* keys in local.properties (see app/build.gradle).
         SegmentifyManager.INSTANCE.setPushConfig(BuildConfig.PUSH_API_URL);

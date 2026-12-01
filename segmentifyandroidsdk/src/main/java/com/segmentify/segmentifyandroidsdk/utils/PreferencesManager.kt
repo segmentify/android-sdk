@@ -4,21 +4,23 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.google.gson.Gson
 
+/**
+ * The SDK's preferences file. Writes are applied in the background, so none
+ * of them blocks the calling thread.
+ */
 abstract class PreferencesManager(targetContext: Context) {
-    private val defaultPackageName = "AppcentPackageSettings"
     private val emptyString = ""
-    private var preferenceName: String = ""
-    private var targetPreferences: SharedPreferences
+    private val preferenceName: String = FILE_NAME
+    internal val targetPreferences: SharedPreferences = targetContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
     private val gson = Gson()
 
-    init {
-        targetPreferences = targetContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
+    companion object {
+        /** Before SFY-28791 the SDK wrote to the unnamed file, which the host app can share. */
+        internal const val FILE_NAME = "com.segmentify.sdk"
     }
 
     fun clearKey(key: String) {
-        if (targetPreferences.contains(key)) {
-            putString(key, null)
-        }
+        targetPreferences.edit().remove(key).apply()
     }
 
     fun getBooleanValue(key: String): Boolean {
@@ -57,25 +59,33 @@ abstract class PreferencesManager(targetContext: Context) {
         return targetPreferences.getString(key, defaultValue)
     }
 
+    /** Returns true: the value is applied in memory at once and written in the background. */
     fun putBoolean(key: String, value: Boolean): Boolean {
-        val targetEditor = targetPreferences.edit()
-        targetEditor.putBoolean(key, value)
-        return targetEditor.commit()
+        targetPreferences.edit().putBoolean(key, value).apply()
+        return true
     }
 
+    /** Returns true: the value is applied in memory at once and written in the background. */
     fun putFloat(key: String, targetValue: Float): Boolean {
-        val targetEditor = targetPreferences.edit()
-        return targetEditor.putFloat(key, targetValue).commit()
+        targetPreferences.edit().putFloat(key, targetValue).apply()
+        return true
     }
 
+    /** Returns true: the value is applied in memory at once and written in the background. */
     fun putInt(key: String, targetValue: Int): Boolean {
-        val targetEditor = targetPreferences.edit()
-        return targetEditor.putInt(key, targetValue).commit()
+        targetPreferences.edit().putInt(key, targetValue).apply()
+        return true
     }
 
+    /** Returns true: the value is applied in memory at once and written in the background. */
     fun putLong(key: String, targetValue: Long): Boolean {
-        val targetEditor = targetPreferences.edit()
-        return targetEditor.putLong(key, targetValue).commit()
+        targetPreferences.edit().putLong(key, targetValue).apply()
+        return true
+    }
+
+    /** Same as [putLong]; kept for callers that write on every event. */
+    fun putLongInBackground(key: String, targetValue: Long) {
+        putLong(key, targetValue)
     }
 
     fun putObject(key: String, targetObject: Any) {

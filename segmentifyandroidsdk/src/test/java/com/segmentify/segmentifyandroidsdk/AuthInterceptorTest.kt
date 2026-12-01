@@ -46,8 +46,8 @@ class AuthInterceptorTest {
         })
 
         assertEquals("Basic dG9rZW4=", recorded.getHeader("Authorization"))
-        assertNull(recorded.requestUrl.queryParameter("apiKey"))
-        assertEquals("x", recorded.requestUrl.queryParameter("instanceId"))
+        assertNull(recorded.requestUrl!!.queryParameter("apiKey"))
+        assertEquals("x", recorded.requestUrl!!.queryParameter("instanceId"))
     }
 
     @Test
@@ -61,7 +61,7 @@ class AuthInterceptorTest {
     fun apiKeyOnly_sendsApiKeyQuery_andNoAuthorization() {
         val recorded = send(ConfigModel().apply { apiKey = "legacy-key" })
 
-        assertEquals("legacy-key", recorded.requestUrl.queryParameter("apiKey"))
+        assertEquals("legacy-key", recorded.requestUrl!!.queryParameter("apiKey"))
         assertNull(recorded.getHeader("Authorization"))
     }
 
@@ -72,7 +72,7 @@ class AuthInterceptorTest {
             authHeader = "  "
         })
 
-        assertEquals("legacy-key", recorded.requestUrl.queryParameter("apiKey"))
+        assertEquals("legacy-key", recorded.requestUrl!!.queryParameter("apiKey"))
         assertNull(recorded.getHeader("Authorization"))
     }
 
@@ -81,7 +81,7 @@ class AuthInterceptorTest {
         val recorded = send(null)
 
         assertNull(recorded.getHeader("Authorization"))
-        assertNull(recorded.requestUrl.queryParameter("apiKey"))
+        assertNull(recorded.requestUrl!!.queryParameter("apiKey"))
         assertEquals("application/json", recorded.getHeader("Accept"))
     }
 

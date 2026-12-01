@@ -38,7 +38,7 @@ internal class AuthInterceptor(private val configProvider: () -> ConfigModel?) :
         if (authorization != null) {
             builder.header("Authorization", authorization)
         } else if (!apiKey.isNullOrEmpty()) {
-            builder.url(request.url().newBuilder().addQueryParameter("apiKey", apiKey).build())
+            builder.url(request.url.newBuilder().addQueryParameter("apiKey", apiKey).build())
         }
 
         return chain.proceed(builder.build())

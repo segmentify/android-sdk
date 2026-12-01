@@ -6,7 +6,6 @@ import com.google.gson.JsonParser
 import com.segmentify.segmentifyandroidsdk.model.Purpose
 import com.segmentify.segmentifyandroidsdk.model.SubscribeProperties
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,12 +17,8 @@ class SubscribePropertiesSerializationTest {
         JsonParser.parseString(gson.toJson(properties)).asJsonObject
 
     @Test
-    fun webPushSerializesChannelAndOmitsNullFields() {
-        val json = toJson(
-            SubscribeProperties.AppPush(
-                fcmToken = "fcm-abc"
-            )
-        )
+    fun appPushSerializesChannelAndToken() {
+        val json = toJson(SubscribeProperties.AppPush(fcmToken = "fcm-abc"))
 
         assertEquals("app_push", json.get("channel").asString)
         assertEquals("fcm-abc", json.get("fcmToken").asString)
