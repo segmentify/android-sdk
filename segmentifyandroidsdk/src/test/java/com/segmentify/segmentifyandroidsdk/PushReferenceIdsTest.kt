@@ -10,8 +10,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 // All ids below are made up.
+// NotificationModel reads Build.VERSION and SegmentifyManager when it is created, so this runs on
+// Robolectric like NotificationModelTest; on the plain JVM stub android.jar those are not usable.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class PushReferenceIdsTest {
 
     /** The FCM data push-sender sends for a Unifonic push (keys as in push-sender's NativePayloadData). */
