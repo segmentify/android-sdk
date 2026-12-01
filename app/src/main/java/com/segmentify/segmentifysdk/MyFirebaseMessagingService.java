@@ -45,7 +45,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
         Log.d(TAG, "From: " + remoteMessage.getFrom());
 
         if (!remoteMessage.getData().isEmpty()) {
-            Log.d(TAG, "Message data payload: " + LogSanitizer.sanitize(String.valueOf(remoteMessage.getData())));
+            Log.d(TAG, "Message data payload: " + LogSanitizer.sanitize(String.valueOf(withoutContent(remoteMessage.getData()))));
 
             SegmentifyPushPayload payload = SegmentifyPushPayload.from(remoteMessage.getData());
 
@@ -75,6 +75,17 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
 
     private void sendRegistrationToServer(String token) {
         // TODO: Implement this method to send token to your app server.
+    }
+
+    // The notification text can hold an OTP code or other personal data: log the payload without it
+    private static Map<String, String> withoutContent(Map<String, String> data) {
+        Map<String, String> copy = new HashMap<>(data);
+        for (String key : new String[]{"title", "message", "body"}) {
+            if (copy.containsKey(key)) {
+                copy.put(key, LogSanitizer.REDACTED);
+            }
+        }
+        return copy;
     }
 
     // Reference ids the CLICK must send back (correlationId, mccCampaignId, notificationId, subscriptionId, userId)

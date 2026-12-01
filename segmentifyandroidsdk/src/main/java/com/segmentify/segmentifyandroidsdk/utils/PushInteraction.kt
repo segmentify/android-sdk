@@ -42,14 +42,13 @@ object PushInteraction {
         normalizeId(payload.userId)?.let { model.userId = it }
     }
 
-    /** Same as [applyReferenceIds] for a raw push data map (RemoteMessage.getData()). */
+    /**
+     * Same as [applyReferenceIds] for a raw push data map (RemoteMessage.getData()). Parses the map with
+     * [SegmentifyPushPayload.from], so the payload is the only place that knows the push data keys.
+     */
     @JvmStatic
     fun applyReferenceIds(model: NotificationModel, data: Map<String, String?>?) {
-        model.correlationId = correlationIdFrom(data)
-        model.mccCampaignId = normalizeId(data?.get(MCC_CAMPAIGN_ID_KEY))
-        model.notificationId = normalizeId(data?.get(NOTIFICATION_ID_KEY))
-        model.subscriptionId = normalizeId(data?.get(SUBSCRIPTION_ID_KEY))
-        normalizeId(data?.get(USER_ID_KEY))?.let { model.userId = it }
+        applyReferenceIds(model, SegmentifyPushPayload.from(data ?: emptyMap()))
     }
 
     /** Drops blank reference ids an app may have set by hand, so they are not reported. */

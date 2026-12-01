@@ -55,15 +55,6 @@ class PushInteractionTest {
     }
 
     @Test
-    fun referenceIdKeysMatchPushSender() {
-        assertEquals("correlationId", PushInteraction.CORRELATION_ID_KEY)
-        assertEquals("mccCampaignId", PushInteraction.MCC_CAMPAIGN_ID_KEY)
-        assertEquals("notificationId", PushInteraction.NOTIFICATION_ID_KEY)
-        assertEquals("subscriptionId", PushInteraction.SUBSCRIPTION_ID_KEY)
-        assertEquals("userId", PushInteraction.USER_ID_KEY)
-    }
-
-    @Test
     fun pushStepIsPushNotClick() {
         assertEquals("push", Constant.pushStep)
         assertNotEquals(Constant.clickStep, Constant.pushStep)

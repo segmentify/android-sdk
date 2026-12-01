@@ -2,14 +2,20 @@ package com.segmentify.segmentifyandroidsdk.utils
 
 /**
  * Masks credentials and user/device identifiers in log messages: JSON bodies
- * (`"userId":"..."`), map/query strings (`userId=...`) and OkHttp body lines.
+ * (`"userId":"..."` and numeric `"phone":123`), map/query strings (`userId=...`)
+ * and OkHttp body lines.
  *
- * - Secrets (apiKey, authHeader, tokens) are replaced with [REDACTED].
+ * - Secrets (apiKey, authHeader, tokens, password) are replaced with `<redacted>`.
  * - Identifiers (userId, ucAccountId, subscriptionId, email, ...) keep only their
  *   last 4 characters, so a log line can still be matched to a request.
  *
  * Ids used to follow a push through the reports (instanceId, correlationId,
  * notificationId, mccCampaignId) are not personal data and are left as is.
+ *
+ * Limitation: in the `key=value` form a value ends at whitespace, `,`, `}`, `&` or `;`,
+ * because Map.toString and query strings have no quoting. A value with spaces is only
+ * masked up to its first space (`userName=John Doe` becomes `userName=**** Doe`).
+ * JSON string values are masked whole.
  */
 object LogSanitizer {
 
@@ -25,7 +31,7 @@ object LogSanitizer {
         "userId", "ucAccountId", "subscriptionId", "sessionId", "email", "userName", "phone"
     )
 
-    private class Rule(val json: Regex, val keyValue: Regex, val secret: Boolean)
+    private class Rule(val json: Regex, val jsonNumber: Regex, val keyValue: Regex, val secret: Boolean)
 
     private val RULES: List<Rule> = SECRET_KEYS.map { rule(it, secret = true) } +
             IDENTIFIER_KEYS.map { rule(it, secret = false) }
@@ -35,6 +41,8 @@ object LogSanitizer {
         return Rule(
             // "key":"value" (JSON)
             json = Regex("(\"$k\"\\s*:\\s*\")([^\"]*)(\")", RegexOption.IGNORE_CASE),
+            // "key":123 (JSON number, e.g. a phone number sent as a number)
+            jsonNumber = Regex("(\"$k\"\\s*:\\s*)(-?\\d[\\d.eE+-]*)", RegexOption.IGNORE_CASE),
             // key=value (Map.toString, query strings); the key must start a token,
             // so "token" does not match inside "deviceToken"
             keyValue = Regex("((?:^|[\\s{,?&;])$k=)([^,}&\\s;]*)", RegexOption.IGNORE_CASE),
@@ -49,6 +57,10 @@ object LogSanitizer {
         for (rule in RULES) {
             result = rule.json.replace(result) { m ->
                 m.groupValues[1] + hide(m.groupValues[2], rule.secret) + m.groupValues[3]
+            }
+            result = rule.jsonNumber.replace(result) { m ->
+                // a masked number is no longer a number: quote it so the line stays valid JSON
+                m.groupValues[1] + "\"" + hide(m.groupValues[2], rule.secret) + "\""
             }
             result = rule.keyValue.replace(result) { m ->
                 m.groupValues[1] + hide(m.groupValues[2], rule.secret)
