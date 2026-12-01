@@ -23,6 +23,7 @@ import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager;
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushPayload;
+import com.segmentify.segmentifyandroidsdk.utils.LogSanitizer;
 import com.segmentify.segmentifyandroidsdk.utils.PushInteraction;
 
 import java.io.InputStream;
@@ -44,7 +45,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
         Log.d(TAG, "From: " + remoteMessage.getFrom());
 
         if (!remoteMessage.getData().isEmpty()) {
-            Log.d(TAG, "Message data payload: " + remoteMessage.getData());
+            Log.d(TAG, "Message data payload: " + LogSanitizer.sanitize(String.valueOf(remoteMessage.getData())));
 
             SegmentifyPushPayload payload = SegmentifyPushPayload.from(remoteMessage.getData());
 
@@ -59,7 +60,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
 
     @Override
     public void onNewToken(@NonNull String token) {
-        Log.d(TAG, "Refreshed token: " + token);
+        Log.d(TAG, "Refreshed token: " + LogSanitizer.mask(token));
         sendRegistrationToServer(token);
     }
 

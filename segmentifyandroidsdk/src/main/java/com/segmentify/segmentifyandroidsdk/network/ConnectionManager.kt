@@ -10,11 +10,13 @@ import com.segmentify.segmentifyandroidsdk.network.Factories.PushFactory
 import com.segmentify.segmentifyandroidsdk.network.Factories.UserSessionFactory
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.segmentify.segmentifyandroidsdk.utils.LogSanitizer
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyUserAgent
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.ConcurrentHashMap
@@ -50,7 +52,11 @@ object ConnectionManager {
             .addInterceptor(
                 SdkLogInterceptor(
                     isVisible = { SegmentifyManager.clientPreferences?.isLogVisible() == true },
-                    includeBodies = { SegmentifyManager.logBodies }
+                    includeBodies = { SegmentifyManager.logBodies },
+                    // Masks tokens and user/device ids in every logged line (URL, headers, body).
+                    logger = HttpLoggingInterceptor.Logger { line ->
+                        HttpLoggingInterceptor.Logger.DEFAULT.log(LogSanitizer.sanitize(line))
+                    }
                 )
             )
             // After the log, so neither the Authorization header nor the apiKey

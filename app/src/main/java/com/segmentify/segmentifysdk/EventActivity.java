@@ -26,6 +26,7 @@ import com.segmentify.segmentifyandroidsdk.model.NotificationModel;
 import com.segmentify.segmentifyandroidsdk.model.NotificationType;
 import com.segmentify.segmentifyandroidsdk.model.PageModel;
 import com.segmentify.segmentifyandroidsdk.model.ProductModel;
+import com.segmentify.segmentifyandroidsdk.utils.LogSanitizer;
 import com.segmentify.segmentifyandroidsdk.utils.PushResultCallback;
 
 import java.util.ArrayList;
@@ -189,7 +190,7 @@ public class EventActivity extends AppCompatActivity {
                     NotificationModel nModel = new NotificationModel();
                     nModel.setDeviceToken(token);
                     nModel.setType(NotificationType.PERMISSION_INFO);
-                    Log.d(TAG, "FCM Registration token: " + token);
+                    Log.d(TAG, "FCM Registration token: " + LogSanitizer.mask(token));
                     SegmentifyManager.INSTANCE.sendNotification(nModel, new PushResultCallback() {
                         @Override
                         public void onSuccess() {
@@ -228,6 +229,6 @@ public class EventActivity extends AppCompatActivity {
             return;
         }
         userIdView.setText("Segmentify userId: " + userId);
-        Log.d(TAG, "Segmentify userId: " + userId);
+        Log.d(TAG, "Segmentify userId: " + LogSanitizer.mask(userId));
     }
 }
