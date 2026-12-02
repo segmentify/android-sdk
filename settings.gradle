@@ -1,1 +1,1 @@
-include ':app', ':segmentifyandroidsdk'
+include ':app', ':segmentifyandroidsdk', ':minimum-dependencies'

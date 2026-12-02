@@ -8,12 +8,17 @@ import com.segmentify.segmentifyandroidsdk.model.*
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseModel
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyUserAgent
 import com.segmentify.segmentifyandroidsdk.utils.CdpConsent
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
 import com.segmentify.segmentifyandroidsdk.utils.ClientPreferences
 import com.segmentify.segmentifyandroidsdk.utils.Constant
+import com.segmentify.segmentifyandroidsdk.utils.PushInteraction
+import com.segmentify.segmentifyandroidsdk.utils.PushResultCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
+import com.segmentify.segmentifyandroidsdk.utils.WishlistValidation
 import java.util.*
 
 
@@ -22,39 +27,56 @@ object SegmentifyManager {
     var clientPreferences: ClientPreferences? = null
     var configModel = ConfigModel()
     var segmentifyObject = SegmentifyObject()
-    var clickedBanners: LinkedList<ClickedBannerObject> = LinkedList()
+    private val clickedBannersLock = Any()
+    private var clicked = LinkedList<ClickedBannerObject>()
+
+    /**
+     * The banners the user clicked, oldest first, sent with product views,
+     * baskets and checkouts. Clicks and events come from any thread, so the
+     * list is guarded and reading it returns a copy: an event keeps the
+     * banners clicked before it was sent (SFY-28794).
+     */
+    var clickedBanners: LinkedList<ClickedBannerObject>
+        get() = synchronized(clickedBannersLock) { LinkedList(clicked) }
+        set(value) = synchronized(clickedBannersLock) { clicked = LinkedList(value) }
 
     private fun addClickedBanner(banner: BannerOperationsModel) {
-
-        clickedBanners.forEach {
-            if (it.group.equals(banner.group) &&
-                    it.title.equals(banner.title) &&
-                    it.order!!.equals(banner.order)) {
+        synchronized(clickedBannersLock) {
+            val known = clicked.any {
+                it.group == banner.group && it.title == banner.title && it.order == banner.order
+            }
+            if (known) {
                 return
             }
+            if (clicked.size > 20) {
+                clicked.removeFirst()
+            }
+            val cbo = ClickedBannerObject()
+            cbo.group = banner.group
+            cbo.order = banner.order
+            cbo.title = banner.title
+            clicked.add(cbo)
         }
-
-        if (clickedBanners.size > 20) {
-            clickedBanners.removeFirst()
-        }
-
-        val cbo = ClickedBannerObject()
-        cbo.group = banner.group
-        cbo.order = banner.order
-        cbo.title = banner.title
-
-
-        clickedBanners.add(cbo)
     }
 
     fun setSessionKeepSecond(sessionKeepSecond: Int) {
         clientPreferences?.setSessionKeepSeconds(sessionKeepSecond)
     }
 
-    fun setConfig(apiKey: String, dataCenterUrl: String, subDomain: String) {
+    fun setUserId(userId: String) {
+        clientPreferences?.setUserId(userId)
+    }
+
+    @JvmOverloads
+    fun setConfig(apiKey: String?, dataCenterUrl: String?, subDomain: String?, authHeader: String? = null) {
+        if ((authHeader.isNullOrBlank() && apiKey.isNullOrBlank()) || dataCenterUrl.isNullOrBlank() || subDomain.isNullOrBlank()) {
+            SegmentifyLogger.printErrorLog("Api is not initialized, you must provide authHeader or apiKey, dataCenterUrl and subDomain")
+            return
+        }
         this.configModel.apiKey = apiKey
         this.configModel.dataCenterUrl = dataCenterUrl
         this.configModel.subDomain = subDomain
+        this.configModel.authHeader = authHeader
         this.configModel.os = "ANDROID"
         this.configModel.device = "ANDROID"
         setBaseApiUrl()
@@ -65,33 +87,62 @@ object SegmentifyManager {
         this.configModel.dataCenterUrlPush = dataCenterUrlPush
     }
 
-    fun logStatus(isVisible: Boolean) {
-        clientPreferences?.setLogVisible(isVisible)
+    /**
+     * Turns the SDK's request log on or off. Bodies carry the user's e-mail,
+     * phone and ids, so they are only logged with [includeBodies].
+     */
+    @JvmOverloads
+    fun logStatus(isVisible: Boolean, includeBodies: Boolean = false) {
+        val preferences = clientPreferences
+        if (preferences == null) {
+            logVisibleBeforeConfig = isVisible
+        } else {
+            preferences.setLogVisible(isVisible)
+        }
+        logBodies = isVisible && includeBodies
     }
 
-    fun config(context: Context, appKey: String, dataCenterUrl: String, subDomain: String) {
+    /** A logStatus call made before config(); config() stores it. */
+    @Volatile
+    private var logVisibleBeforeConfig: Boolean? = null
 
-        if (appKey.isBlank() || dataCenterUrl.isBlank() || subDomain.isBlank()) {
-            SegmentifyLogger.printErrorLog("Api is not initialized, you can not enter null or empty parameter to config, please recheck your config parameters")
+    /** Whether the request log includes bodies; only while logging is on. */
+    @Volatile
+    internal var logBodies = false
+
+    @JvmOverloads
+    fun config(context: Context, appKey: String?, dataCenterUrl: String?, subDomain: String?, authHeader: String? = null) {
+
+        if ((authHeader.isNullOrBlank() && appKey.isNullOrBlank()) || dataCenterUrl.isNullOrBlank() || subDomain.isNullOrBlank()) {
+            SegmentifyLogger.printErrorLog("Api is not initialized, you must provide authHeader or apiKey, dataCenterUrl and subDomain")
             return
         }
 
         clientPreferences = ClientPreferences(context)
+        logVisibleBeforeConfig?.let {
+            clientPreferences?.setLogVisible(it)
+            logVisibleBeforeConfig = null
+        }
         clientPreferences?.getSessionKeepSeconds()!!
+        SegmentifyUserAgent.init(context)
         this.configModel.apiKey = appKey
         this.configModel.dataCenterUrl = dataCenterUrl
         this.configModel.subDomain = subDomain
+        this.configModel.authHeader = authHeader
         this.configModel.os = "ANDROID"
         this.configModel.device = "ANDROID"
         setBaseApiUrl()
 
-        if (clientPreferences?.getSessionId().isNullOrBlank()) {
-            if (clientPreferences?.getUserId().isNullOrBlank())
-                KeyController.getUserIdAndSessionId()
-            else
-                KeyController.getSessionId()
-        }
+        // Drop an expired session first, then request whatever id is missing.
+        // One key request at a time: events sent before it returns wait for it.
         KeyController.controlSessionTimeout()
+        KeyController.pendingEvents.ensureIds()
+    }
+
+    /** A call refused before any request is made still answers its callback. */
+    private fun reject(callback: SegmentifyCallback<*>, message: String) {
+        SegmentifyLogger.printErrorLog(message)
+        callback.onError(SegmentifyException(message))
     }
 
     private fun setBaseApiUrl() {
@@ -100,7 +151,7 @@ object SegmentifyManager {
 
     fun sendPageView(pageModel: PageModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         if (pageModel.category.isNullOrBlank()) {
-            SegmentifyLogger.printErrorLog("you must fill category before accessing sendPageView event method")
+            reject(segmentifyCallback, "you must fill category before accessing sendPageView event method")
             return
         }
 
@@ -113,6 +164,10 @@ object SegmentifyManager {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
+            }
         })
     }
 
@@ -122,6 +177,10 @@ object SegmentifyManager {
             override fun onDataLoaded(data: SearchResponseModel) {
                 segmentifyCallback.onDataLoaded(data)
             }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
+            }
         })
     }
    
@@ -130,6 +189,10 @@ object SegmentifyManager {
         EventController.sendFacetedSearchView(pageModel, object : SegmentifyCallback<SearchFacetedResponseModel>{
             override fun onDataLoaded(data: SearchFacetedResponseModel) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -193,7 +256,7 @@ object SegmentifyManager {
 
     fun sendCustomEvent(customEventModel: CustomEventModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         if (customEventModel == null || customEventModel?.type.isNullOrBlank()) {
-            SegmentifyLogger.printErrorLog("you must fill type before accessing sendCustomEvent event method")
+            reject(segmentifyCallback, "you must fill type before accessing sendCustomEvent event method")
             return
         }
         customEventModel.eventName = Constant.customEventName
@@ -201,6 +264,10 @@ object SegmentifyManager {
         EventController.sendCustomEvent(customEventModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -214,37 +281,41 @@ object SegmentifyManager {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
+            }
         })
     }
 
     fun sendProductView(productModel: ProductModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         productModel.eventName = Constant.productViewEventName
         if (productModel?.productId == null) {
-            SegmentifyLogger.printErrorLog("You must fill productId before accessing sendProductView event")
+            reject(segmentifyCallback, "You must fill productId before accessing sendProductView event")
             return
         }
         if (productModel?.title == null) {
-            SegmentifyLogger.printErrorLog("You must fill title before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill title before accessing sendProductView event method")
             return
         }
         if (productModel?.url == null) {
-            SegmentifyLogger.printErrorLog("You must fill url before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill url before accessing sendProductView event method")
             return
         }
         if (productModel?.image == null) {
-            SegmentifyLogger.printErrorLog("You must fill image before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill image before accessing sendProductView event method")
             return
         }
         if (productModel?.category != null && productModel?.categories != null) {
-            SegmentifyLogger.printErrorLog("You can not both fill category and categpries parameters")
+            reject(segmentifyCallback, "You can not both fill category and categpries parameters")
             return
         }
         if (productModel?.category == null && productModel?.categories == null) {
-            SegmentifyLogger.printErrorLog("You should fill one of category and categories parameters")
+            reject(segmentifyCallback, "You should fill one of category and categories parameters")
             return
         }
         if (productModel.price == null) {
-            SegmentifyLogger.printErrorLog("You must fill price before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill price before accessing sendProductView event method")
             return
         }
 
@@ -254,6 +325,10 @@ object SegmentifyManager {
         EventController.sendProductView(productModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -266,27 +341,27 @@ object SegmentifyManager {
         productModel.eventName = Constant.productViewEventName
 
         if (productId == null) {
-            SegmentifyLogger.printErrorLog("You must fill productId before accessing sendProductView event")
+            reject(segmentifyCallback, "You must fill productId before accessing sendProductView event")
             return
         }
         if (title == null) {
-            SegmentifyLogger.printErrorLog("You must fill title before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill title before accessing sendProductView event method")
             return
         }
         if (url == null) {
-            SegmentifyLogger.printErrorLog("You must fill url before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill url before accessing sendProductView event method")
             return
         }
         if (image == null) {
-            SegmentifyLogger.printErrorLog("You must fill image before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill image before accessing sendProductView event method")
             return
         }
         if (categories == null) {
-            SegmentifyLogger.printErrorLog("You must fill categories before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill categories before accessing sendProductView event method")
             return
         }
         if (price == null) {
-            SegmentifyLogger.printErrorLog("You must fill price before accessing sendProductView event method")
+            reject(segmentifyCallback, "You must fill price before accessing sendProductView event method")
             return
         }
 
@@ -314,6 +389,10 @@ object SegmentifyManager {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
+            }
         })
     }
 
@@ -322,18 +401,22 @@ object SegmentifyManager {
         checkoutModel.checkoutStep = Constant.customerInformationStep
 
         if (checkoutModel.totalPrice == null) {
-            SegmentifyLogger.printErrorLog("You must fill totalPrice before accessing sendCustomerInformation event")
+            reject(segmentifyCallback, "You must fill totalPrice before accessing sendCustomerInformation event")
             return
         }
 
         if (checkoutModel.productList == null) {
-            SegmentifyLogger.printErrorLog("you must fill productList before accessing sendCustomerInformation event method")
+            reject(segmentifyCallback, "you must fill productList before accessing sendCustomerInformation event method")
             return
         }
 
         EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -344,12 +427,12 @@ object SegmentifyManager {
         checkoutModel.checkoutStep = Constant.customerInformationStep
 
         if (totalPrice == null) {
-            SegmentifyLogger.printErrorLog("You must fill totalPrice before accessing sendCustomerInformation event")
+            reject(segmentifyCallback, "You must fill totalPrice before accessing sendCustomerInformation event")
             return
         }
 
         if (productList == null) {
-            SegmentifyLogger.printErrorLog("you must fill productList before accessing sendCustomerInformation event method")
+            reject(segmentifyCallback, "you must fill productList before accessing sendCustomerInformation event method")
             return
         }
 
@@ -359,6 +442,10 @@ object SegmentifyManager {
         EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -387,6 +474,10 @@ object SegmentifyManager {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
+            }
         })
     }
 
@@ -405,6 +496,10 @@ object SegmentifyManager {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
+            }
         })
     }
 
@@ -412,18 +507,22 @@ object SegmentifyManager {
         checkoutModel.eventName = Constant.checkoutEventName
         checkoutModel.checkoutStep = Constant.paymentInformationStep
         if (checkoutModel.totalPrice == null) {
-            SegmentifyLogger.printErrorLog("You must fill totalPrice before accessing sendPaymentInformation event")
+            reject(segmentifyCallback, "You must fill totalPrice before accessing sendPaymentInformation event")
             return
         }
 
         if (checkoutModel.productList == null) {
-            SegmentifyLogger.printErrorLog("you must fill productList before accessing sendPaymentInformation event method")
+            reject(segmentifyCallback, "you must fill productList before accessing sendPaymentInformation event method")
             return
         }
 
         EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -433,12 +532,12 @@ object SegmentifyManager {
         checkoutModel.eventName = Constant.checkoutEventName
         checkoutModel.checkoutStep = Constant.paymentInformationStep
         if (checkoutModel.totalPrice == null) {
-            SegmentifyLogger.printErrorLog("You must fill totalPrice before accessing sendPaymentInformation event")
+            reject(segmentifyCallback, "You must fill totalPrice before accessing sendPaymentInformation event")
             return
         }
 
         if (checkoutModel.productList == null) {
-            SegmentifyLogger.printErrorLog("you must fill productList before accessing sendPaymentInformation event method")
+            reject(segmentifyCallback, "you must fill productList before accessing sendPaymentInformation event method")
             return
         }
 
@@ -448,6 +547,10 @@ object SegmentifyManager {
         EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -504,16 +607,56 @@ object SegmentifyManager {
         EventController.sendAddOrRemoveBasket(basketModel)
     }
 
+    fun sendWishlist(wishlistModel: WishlistModel) {
+        wishlistModel.eventName = Constant.wishlistEventName
+
+        val error = WishlistValidation.findError(wishlistModel.step, wishlistModel.productId, wishlistModel.favoritesList)
+        if (error != null) {
+            SegmentifyLogger.printErrorLog(error)
+            return
+        }
+
+        wishlistModel.activeBanners = clickedBanners
+
+        EventController.sendWishlist(wishlistModel)
+    }
+
+    fun sendWishlistAdd(productId: String) {
+        sendWishlistProductStep(Constant.wishlistAddStep, productId)
+    }
+
+    fun sendWishlistRemove(productId: String) {
+        sendWishlistProductStep(Constant.wishlistRemoveStep, productId)
+    }
+
+    fun sendWishlistDetail(productId: String) {
+        sendWishlistProductStep(Constant.wishlistDetailStep, productId)
+    }
+
+    fun sendWishlistViewFavorites(favoritesList: List<String>) {
+        val wishlistModel = WishlistModel()
+        wishlistModel.step = Constant.wishlistViewFavoritesStep
+        wishlistModel.favoritesList = favoritesList
+        sendWishlist(wishlistModel)
+    }
+
+    private fun sendWishlistProductStep(step: String, productId: String) {
+        val wishlistModel = WishlistModel()
+        wishlistModel.step = step
+        wishlistModel.productId = productId
+        sendWishlist(wishlistModel)
+    }
+
     fun sendPurchase(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         checkoutModel.eventName = Constant.checkoutEventName
         checkoutModel.checkoutStep = Constant.paymentPurchaseStep
 
         if (checkoutModel.totalPrice == null) {
-            SegmentifyLogger.printErrorLog("You must fill totalPrice before accessing sendPurchase event")
+            reject(segmentifyCallback, "You must fill totalPrice before accessing sendPurchase event")
             return
         }
         if (checkoutModel.productList == null || checkoutModel.productList?.size == 0) {
-            SegmentifyLogger.printErrorLog("You must fill productList before accessing sendPurchase event method")
+            reject(segmentifyCallback, "You must fill productList before accessing sendPurchase event method")
             return
         }
 
@@ -522,6 +665,10 @@ object SegmentifyManager {
         EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
             }
         })
     }
@@ -539,15 +686,21 @@ object SegmentifyManager {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
+
+            override fun onError(error: SegmentifyException) {
+                segmentifyCallback.onError(error)
+            }
         })
     }
 
-    fun sendImpression(instanceId: String, interactionId: String) {
+    @JvmOverloads
+    fun sendImpression(instanceId: String, interactionId: String, correlationId: String? = null) {
         var interactionModel = InteractionModel()
         interactionModel.eventName = Constant.interactionEventName
         interactionModel.type = Constant.impressionStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
+        interactionModel.correlationId = correlationId
         EventController.sendInteractionEvent(interactionModel)
 
     }
@@ -568,12 +721,14 @@ object SegmentifyManager {
         EventController.sendInteractionEvent(interactionModel)
     }
 
-    fun sendWidgetView(instanceId: String, interactionId: String) {
+    @JvmOverloads
+    fun sendWidgetView(instanceId: String, interactionId: String, correlationId: String? = null) {
         var interactionModel = InteractionModel()
         interactionModel.eventName = Constant.interactionEventName
         interactionModel.type = Constant.widgetViewStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
+        interactionModel.correlationId = correlationId
 
         EventController.sendInteractionEvent(interactionModel)
     }
@@ -594,12 +749,14 @@ object SegmentifyManager {
         EventController.sendInteractionEvent(interactionModel)
     }
 
-    fun sendClickView(instanceId: String, interactionId: String) {
+    @JvmOverloads
+    fun sendClickView(instanceId: String, interactionId: String, correlationId: String? = null) {
         var interactionModel = InteractionModel()
         interactionModel.eventName = Constant.interactionEventName
         interactionModel.type = Constant.clickStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
+        interactionModel.correlationId = correlationId
 
         EventController.sendInteractionEvent(interactionModel)
     }
@@ -620,12 +777,25 @@ object SegmentifyManager {
         EventController.sendInteractionEvent(interactionModel)
     }
 
-    fun sendSearchClickView(instanceId: String, interactionId: String) {
+    private fun sendPushClick(instanceId: String, interactionId: String, correlationId: String? = null) {
+        val interactionModel = InteractionModel()
+        interactionModel.eventName = Constant.interactionEventName
+        interactionModel.type = Constant.pushStep
+        interactionModel.instanceId = instanceId
+        interactionModel.interactionId = interactionId
+        interactionModel.correlationId = correlationId
+
+        EventController.sendInteractionEvent(interactionModel)
+    }
+
+    @JvmOverloads
+    fun sendSearchClickView(instanceId: String, interactionId: String, correlationId: String? = null) {
         var interactionModel = InteractionModel()
         interactionModel.eventName = Constant.interactionEventName
         interactionModel.type = Constant.searchStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
+        interactionModel.correlationId = correlationId
 
         EventController.sendInteractionEvent(interactionModel)
     }
@@ -795,12 +965,6 @@ object SegmentifyManager {
 
 
 
-        //Email ve userName kaydedebilmek için
-
-        clientPreferences?.setUserName(username.toString())
-        clientPreferences?.setEmail(email.toString())
-
-
         EventController.sendUserOperation(userModel)
     }
 
@@ -816,19 +980,52 @@ object SegmentifyManager {
         segmentifyObject.appVersion = appVersion
     }
 
-    fun sendNotification(notificationModel: NotificationModel) {
+    @JvmOverloads
+    fun sendNotification(notificationModel: NotificationModel, callback: PushResultCallback? = null) {
+        if (clientPreferences == null) {
+            SegmentifyLogger.printErrorLog("SDK is not configured, call SegmentifyManager.config first")
+            callback?.onError("Notification not sent: SDK is not configured, call SegmentifyManager.config first")
+            return
+        }
         if (notificationModel.type == NotificationType.PERMISSION_INFO) {
 
             if (notificationModel.deviceToken.isNullOrEmpty()) {
                 SegmentifyLogger.printErrorLog("You must fill deviceToken before accessing notification event")
+                callback?.onError("Notification not sent: deviceToken is empty")
                 return
             }
         }
-        PushController.sendNotification(notificationModel)
+        notificationModel.sdkVersion = PushInteraction.registrationSdkVersion(notificationModel.type)
+        PushController.sendNotification(notificationModel, callback)
+    }
+
+    fun handlePushReceived(payload: SegmentifyPushPayload) {
+        PushInteraction.onPushReceived(payload) { type, instanceId ->
+            sendPushInteraction(type, instanceId, payload)
+        }
+    }
+
+    fun handlePushClicked(payload: SegmentifyPushPayload) {
+        PushInteraction.onPushClicked(payload) { type, instanceId ->
+            sendPushInteraction(type, instanceId, payload)
+        }
+    }
+
+    private fun sendPushInteraction(type: NotificationType, instanceId: String, payload: SegmentifyPushPayload) {
+        val notificationModel = NotificationModel()
+        notificationModel.type = type
+        notificationModel.instanceId = instanceId
+        PushInteraction.applyReferenceIds(notificationModel, payload)
+        sendNotificationInteraction(notificationModel)
     }
 
 
     fun sendNotificationInteraction(notificationModel: NotificationModel) {
+        if (clientPreferences == null) {
+            SegmentifyLogger.printErrorLog("SDK is not configured, call SegmentifyManager.config first")
+            return
+        }
+        PushInteraction.normalizeReferenceIds(notificationModel)
 
         if (notificationModel.type == NotificationType.VIEW) {
             if (notificationModel.instanceId.isNullOrEmpty()) {
@@ -839,11 +1036,11 @@ object SegmentifyManager {
 
         if (notificationModel.type == NotificationType.CLICK) {
             if (notificationModel.instanceId.isNullOrEmpty()) {
-                SegmentifyLogger.printErrorLog("You must fill deviceToken before accessing notification click event")
+                SegmentifyLogger.printErrorLog("You must fill instanceId before accessing notification click event")
                 return
             } else {
                 clientPreferences?.setPushCampaignId(notificationModel.instanceId!!)
-                sendClickView(notificationModel.instanceId!!, notificationModel.instanceId!!);
+                sendPushClick(notificationModel.instanceId!!, PushInteraction.resolveInteractionId(notificationModel.instanceId!!, notificationModel.interactionId), notificationModel.correlationId)
             }
         }
         PushController.sendNotificationInteraction(notificationModel)

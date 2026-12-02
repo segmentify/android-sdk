@@ -12,6 +12,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.segmentify.segmentifyandroidsdk.SegmentifyManager
+import com.segmentify.segmentifyandroidsdk.model.NotificationModel
+import com.segmentify.segmentifyandroidsdk.model.NotificationType
+import com.segmentify.segmentifyandroidsdk.utils.PushInteraction
 
 class MainActivity : AppCompatActivity() {
 
@@ -21,7 +25,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         checkPermissions()
-        handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -33,6 +39,22 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) {
             return
+        }
+
+        if (intent.hasExtra("instanceId")) {
+            val instanceId = intent.getStringExtra("instanceId")
+            val referenceIdKeys = listOf(PushInteraction.CORRELATION_ID_KEY, PushInteraction.MCC_CAMPAIGN_ID_KEY,
+                PushInteraction.NOTIFICATION_ID_KEY, PushInteraction.SUBSCRIPTION_ID_KEY, PushInteraction.USER_ID_KEY)
+            val referenceIds = referenceIdKeys.associateWith { intent.getStringExtra(it) }
+            intent.removeExtra("instanceId")
+            referenceIdKeys.forEach { intent.removeExtra(it) }
+            if (!instanceId.isNullOrEmpty()) {
+                val model = NotificationModel()
+                model.type = NotificationType.CLICK
+                model.instanceId = instanceId
+                PushInteraction.applyReferenceIds(model, referenceIds)
+                SegmentifyManager.sendNotificationInteraction(model)
+            }
         }
 
         if (intent.hasExtra("deeplink")) {

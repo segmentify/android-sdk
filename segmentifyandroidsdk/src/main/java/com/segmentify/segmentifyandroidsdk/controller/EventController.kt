@@ -1,8 +1,6 @@
 package com.segmentify.segmentifyandroidsdk.controller
 
-import com.google.gson.Gson
 import com.google.gson.internal.LinkedTreeMap
-import com.google.gson.reflect.TypeToken
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.*
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedEventResponseModel
@@ -13,46 +11,99 @@ import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
 import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
-import org.json.JSONArray
-import org.json.JSONObject
 
 internal object EventController {
 
-    var productRecommendationGlobalList = arrayListOf<ProductRecommendationModel>()
+    /**
+     * Runs [send] once the event carries a user id and a session id. Events
+     * created before the ids arrived (first launch) wait for them instead of
+     * being dropped; ids set on the model by the caller are never overwritten.
+     */
+    private fun whenSessionReady(event: SegmentifyObject, onError: ((SegmentifyException) -> Unit)? = null, send: () -> Unit) {
+        val preferences = SegmentifyManager.clientPreferences
+        if (preferences == null) {
+            report(SegmentifyException(ConnectionManager.NOT_CONFIGURED), onError)
+            return
+        }
+        // The event took the stored session id when it was created; drop it if
+        // the session has ended since (SFY-28789).
+        if (!event.sessionId.isNullOrEmpty() && event.sessionId == preferences.getSessionId()) {
+            event.sessionId = SessionWindow.activeSessionId(preferences)
+        }
+        val sendOrReport = {
+            try {
+                SessionWindow.extend(preferences)
+                send()
+            } catch (e: SegmentifyException) {
+                report(e, onError)
+            }
+        }
+        if (!event.userId.isNullOrEmpty() && !event.sessionId.isNullOrEmpty()) {
+            sendOrReport()
+            return
+        }
+        KeyController.pendingEvents.submit({ ids ->
+            if (event.userId.isNullOrEmpty()) {
+                event.userId = ids.userId
+            }
+            if (event.sessionId.isNullOrEmpty()) {
+                event.sessionId = ids.sessionId
+            }
+            sendOrReport()
+        }, { cause ->
+            if (onError != null) {
+                onError(givenUp(cause))
+            }
+        })
+    }
+
+    /** An event that could not be sent: logged, and handed to the host when it gave a callback. */
+    private fun report(error: SegmentifyException, onError: ((SegmentifyException) -> Unit)?) {
+        SegmentifyLogger.printErrorLog(error.message.toString())
+        onError?.invoke(error)
+    }
+
+    /** The error for an event that never left the queue, carrying the reason when one is known. */
+    private fun givenUp(cause: Throwable?): SegmentifyException {
+        if (cause == null) {
+            return SegmentifyException("The event was given up: too many events were waiting for a user id and session id")
+        }
+        val status = (cause as? SegmentifyException)?.httpStatus
+        return SegmentifyException("The event was given up, no user id and session id: " + cause.message, status, cause)
+    }
 
     fun sendPageView(pageModel : PageModel,segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>){
 
-        if(!pageModel.userId.isNullOrEmpty() && !pageModel.sessionId.isNullOrEmpty()){
+        whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
 
-            ConnectionManager.getEventFactory().sendPageView(pageModel,SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendPageView(pageModel)
                     .enqueue(object : NetworkCallback<EventResponseModel>(){
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
                         }
-                    })
-        }
 
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing pageview event")
-            return
+                        override fun onGiveUp(error: SegmentifyException) {
+                            segmentifyCallback.onError(error)
+                        }
+                    })
         }
 
     }
 
     fun sendSearchView(pageModel: SearchPageModel, segmentifyCallback: SegmentifyCallback<SearchResponseModel>){
-        if(!pageModel.userId.isNullOrEmpty() && !pageModel.sessionId.isNullOrEmpty()){
-            ConnectionManager.getEventFactory().sendSearchView(pageModel,SegmentifyManager.configModel.apiKey!!)
+        whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
+            ConnectionManager.getEventFactory().sendSearchView(pageModel)
                     .enqueue(object : NetworkCallback<SearchEventResponseModel>(){
                         override fun onSuccess(response: SearchEventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatSearchResponse(response))
                         }
-                    })
-        }
 
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid & sessionid before accessing pageview event")
-            return
+                        override fun onGiveUp(error: SegmentifyException) {
+                            segmentifyCallback.onError(error)
+                        }
+                    })
         }
     }
 
@@ -70,17 +121,18 @@ internal object EventController {
     }
 
     fun sendFacetedSearchView(pageModel: SearchFacetedPageModel, segmentifyCallback: SegmentifyCallback<SearchFacetedResponseModel>){
-        if (!pageModel.userId.isNullOrEmpty() && !pageModel.sessionId.isNullOrEmpty()) {
+        whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
             ConnectionManager.getEventFactory()
-                .sendFacetedSearchView(pageModel, SegmentifyManager.configModel.apiKey!!)
+                .sendFacetedSearchView(pageModel)
                 .enqueue(object : NetworkCallback<SearchFacetedEventResponseModel>() {
                     override fun onSuccess(response: SearchFacetedEventResponseModel) {
                         segmentifyCallback.onDataLoaded(reformatSearchFacetedResponse(response))
                     }
+
+                    override fun onGiveUp(error: SegmentifyException) {
+                        segmentifyCallback.onError(error)
+                    }
                 })
-        } else {
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing pageview event")
-            return
         }
     }
 
@@ -96,19 +148,19 @@ internal object EventController {
 
     fun sendCustomEvent(customEventModel: CustomEventModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
 
-        if(!customEventModel.userId.isNullOrEmpty() && !customEventModel.sessionId.isNullOrEmpty()){
+        whenSessionReady(customEventModel, { segmentifyCallback.onError(it) }) {
 
 
-            ConnectionManager.getEventFactory().sendCustomEvent(customEventModel,SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendCustomEvent(customEventModel)
                     .enqueue(object : NetworkCallback<EventResponseModel>() {
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
                         }
+
+                        override fun onGiveUp(error: SegmentifyException) {
+                            segmentifyCallback.onError(error)
+                        }
                     })
-        }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing custom event")
-            return
         }
 
 
@@ -117,94 +169,91 @@ internal object EventController {
     fun sendProductView(productModel: ProductModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>){
 
 
-        if(!productModel.userId.isNullOrEmpty() && !productModel.sessionId.isNullOrEmpty()){
+        whenSessionReady(productModel, { segmentifyCallback.onError(it) }) {
 
 
-            ConnectionManager.getEventFactory().sendProductView(productModel,SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendProductView(productModel)
                     .enqueue(object : NetworkCallback<EventResponseModel>() {
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
                         }
-                    })
-        }
 
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing productview event")
-            return
+                        override fun onGiveUp(error: SegmentifyException) {
+                            segmentifyCallback.onError(error)
+                        }
+                    })
         }
     }
 
     fun sendAddOrRemoveBasket(basketModel: BasketModel){
 
-        if(!basketModel.userId.isNullOrEmpty() && !basketModel.sessionId.isNullOrEmpty()){
+        whenSessionReady(basketModel) {
 
-            ConnectionManager.getEventFactory().sendAddOrRemoveBasket(basketModel,SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendAddOrRemoveBasket(basketModel)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
                     })
         }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing addorremove event")
-            return
-        }
 
     }
 
-    fun sendCheckout(checkoutModel: CheckoutModel,segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+    fun sendWishlist(wishlistModel: WishlistModel){
 
-        if(!checkoutModel.userId.isNullOrEmpty() && !checkoutModel.sessionId.isNullOrEmpty()){
-            ConnectionManager.getEventFactory().sendPurchase(checkoutModel,SegmentifyManager.configModel.apiKey!!)
+        whenSessionReady(wishlistModel) {
+            ConnectionManager.getEventFactory().sendWishlist(wishlistModel)
+                    .enqueue(object : NetworkCallback<Any>(){
+                        override fun onSuccess(response: Any) {
+                        }
+                    })
+        }
+    }
+
+    fun sendCheckout(checkoutModel: CheckoutModel,segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        whenSessionReady(checkoutModel, { segmentifyCallback.onError(it) }) {
+            ConnectionManager.getEventFactory().sendPurchase(checkoutModel)
                     .enqueue(object : NetworkCallback<EventResponseModel>(){
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
                         }
-                    })
-        }
 
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing checkout event")
-            return
+                        override fun onGiveUp(error: SegmentifyException) {
+                            segmentifyCallback.onError(error)
+                        }
+                    })
         }
 
     }
 
     fun sendUserOperation(userModel: UserModel){
 
-        if(!userModel.userId.isNullOrEmpty() && !userModel.sessionId.isNullOrEmpty()){
+        whenSessionReady(userModel) {
 
-            ConnectionManager.getEventFactory().sendUserOperation(userModel,SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendUserOperation(userModel)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
                     })
         }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing useroperation event")
-            return
-        }
     }
 
     fun sendUserTraits(userTraitsEventModel: UserTraitsEventModel) {
 
-        if (!userTraitsEventModel.userId.isNullOrEmpty() && !userTraitsEventModel.sessionId.isNullOrEmpty()) {
+        whenSessionReady(userTraitsEventModel) {
 
-            ConnectionManager.getEventFactory().sendUserTraits(userTraitsEventModel, SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendUserTraits(userTraitsEventModel)
                     .enqueue(object : NetworkCallback<Any>() {
                         override fun onSuccess(response: Any) {
                         }
                     })
-        } else {
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing user traits event")
-            return
         }
     }
 
     fun sendCdpUserEvent(model: UserTraitsEventModel, identityPayload: CdpEventsPayload? = null) {
 
-        if (!model.userId.isNullOrEmpty() && !model.sessionId.isNullOrEmpty()) {
+        whenSessionReady(model) {
 
-            ConnectionManager.getEventFactory().sendUserTraits(model, SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendUserTraits(model)
                     .enqueue(object : NetworkCallback<Any>() {
                         override fun onSuccess(response: Any) {
                             if (identityPayload != null) {
@@ -212,74 +261,78 @@ internal object EventController {
                             }
                         }
 
-                        override fun onFailure(call: retrofit2.Call<Any>, t: Throwable) {
-                            super.onFailure(call, t)
+                        override fun onEmptySuccess(error: SegmentifyException) {
+                            if (identityPayload != null) {
+                                CdpUserProfileStore.default.markIdentifySent(identityPayload)
+                            }
+                        }
+
+                        override fun onGiveUp(error: SegmentifyException) {
                             if (identityPayload != null) {
                                 CdpUserProfileStore.default.clearInFlightIdentify(identityPayload)
                             }
                         }
                     })
-        } else {
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing cdp user event")
-            return
         }
     }
 
     fun sendChangeUser(userChangeModel: UserChangeModel,segmentifyCallback : SegmentifyCallback<Boolean>){
 
-        if(!userChangeModel.userId.isNullOrEmpty() && !userChangeModel.sessionId.isNullOrEmpty()){
+        whenSessionReady(userChangeModel, { segmentifyCallback.onError(it) }) {
 
-            ConnectionManager.getEventFactory().sendChangeUser(userChangeModel,SegmentifyManager.configModel.apiKey!!)
+            ConnectionManager.getEventFactory().sendChangeUser(userChangeModel)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                             segmentifyCallback.onDataLoaded(true)
                         }
+
+                        override fun onEmptySuccess(error: SegmentifyException) {
+                            segmentifyCallback.onDataLoaded(true)
+                        }
+
+                        override fun onGiveUp(error: SegmentifyException) {
+                            segmentifyCallback.onError(error)
+                        }
                     })
-        }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing changeuser event")
-            return
         }
 
 
     }
 
     fun sendInteractionEvent(interactionModel: InteractionModel){
+        if (SegmentifyManager.clientPreferences?.isLogVisible() == true) {
+            SegmentifyLogger.printSuccessLog("Interaction Event Payload : " + ConnectionManager.gson.toJson(interactionModel))
+        }
 
-        if(!interactionModel.userId.isNullOrEmpty() && !interactionModel.sessionId.isNullOrEmpty()){
-            ConnectionManager.getEventFactory().sendInteractionEvent(interactionModel,SegmentifyManager.configModel.apiKey!!)
+        whenSessionReady(interactionModel) {
+            ConnectionManager.getEventFactory().sendInteractionEvent(interactionModel)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
+                            if (SegmentifyManager.clientPreferences?.isLogVisible() == true) {
+                                SegmentifyLogger.printSuccessLog("Interaction event sent successfully")
+                            }
                         }
                     })
-        }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing interaction event")
-            return
         }
 
     }
 
     fun sendBannerOperations(bannerOperationOperationsModel: BannerOperationsModel){
 
-        if(!bannerOperationOperationsModel.userId.isNullOrEmpty() && !bannerOperationOperationsModel.sessionId.isNullOrEmpty()){
-            ConnectionManager.getEventFactory().sendBannerOperations(bannerOperationOperationsModel,SegmentifyManager.configModel.apiKey!!)
+        whenSessionReady(bannerOperationOperationsModel) {
+            ConnectionManager.getEventFactory().sendBannerOperations(bannerOperationOperationsModel)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
                     })
-        }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing banner operation event")
-            return
         }
 
     }
 
     fun sendBannerGroupView(bannerGroupViewModel: BannerGroupViewModel){
 
-        if(!bannerGroupViewModel.userId.isNullOrEmpty() && !bannerGroupViewModel.sessionId.isNullOrEmpty()){
-            ConnectionManager.getEventFactory().sendBannerGroupView(bannerGroupViewModel,SegmentifyManager.configModel.apiKey!!)
+        whenSessionReady(bannerGroupViewModel) {
+            ConnectionManager.getEventFactory().sendBannerGroupView(bannerGroupViewModel)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                             try {
@@ -301,372 +354,27 @@ internal object EventController {
                         }
                     })
         }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing banner group view event")
-            return
-        }
     }
 
     fun sendInternalBannerGroup(bannerGroupViewModel: BannerGroupViewModel){
 
-        if(!bannerGroupViewModel.userId.isNullOrEmpty() && !bannerGroupViewModel.sessionId.isNullOrEmpty()){
-            ConnectionManager.getEventFactory().sendInternalBannerGroup(bannerGroupViewModel,SegmentifyManager.configModel.apiKey!!)
+        whenSessionReady(bannerGroupViewModel) {
+            ConnectionManager.getEventFactory().sendInternalBannerGroup(bannerGroupViewModel)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
                     })
         }
-        else{
-            SegmentifyLogger.printErrorLog("You must fill userid&sessionid before accessing internal banner group event")
-            return
-        }
     }
 
     private fun reformatResponse(eventResponseModel: EventResponseModel) : ArrayList<RecommendationModel> {
-
-        var reformatedReponseModelList = ArrayList<RecommendationModel>()
-
-        if(eventResponseModel != null && eventResponseModel.responses != null && eventResponseModel?.responses?.size!!>0){
-        for(response in eventResponseModel.responses?.get(0)!!){
-
-            var recommendationModel = RecommendationModel()
-            recommendationModel.notificationTitle = response.params?.notificationTitle
-            recommendationModel.instanceId = response.params?.instanceId
-            recommendationModel.actionId = response.params?.actionId
-
-            var interactionModel = InteractionModel()
+        return RecommendationResponseParser.parse(eventResponseModel) { instanceId, actionId ->
+            val interactionModel = InteractionModel()
             interactionModel.eventName = Constant.interactionEventName
             interactionModel.type = "impression"
-            interactionModel.instanceId = recommendationModel.instanceId
-            interactionModel.interactionId = recommendationModel.actionId
+            interactionModel.instanceId = instanceId
+            interactionModel.interactionId = actionId
             sendInteractionEvent(interactionModel)
-
-            try {
-                val recommendedProductsString = Gson().toJson(response.params?.recommendedProducts)
-                var recommendedProductsJSON = JSONObject(recommendedProductsString)
-                var recommendedProductItemArray: JSONArray? = recommendedProductsJSON.getJSONArray("RECOMMENDATION_SOURCE_STATIC_ITEMS")
-                for (i in 0 until recommendedProductItemArray!!.length()) {
-                    recommendationModel.products?.add(parseJsonToProductModel(recommendedProductItemArray.getJSONObject(i)))
-                }
-            } catch (ex: Exception) {
-                SegmentifyLogger.printErrorLog(ex.message.toString())
-            }
-            var dynamicItemString = response.params?.dynamicItems?.replace("\"", "*")
-            dynamicItemString = dynamicItemString?.replace("*", "\"")
-            val listType = object : TypeToken<ArrayList<DynamicItemsModel>>() {}.type
-            var dynamicItems: ArrayList<DynamicItemsModel> = Gson().fromJson<ArrayList<DynamicItemsModel>>(dynamicItemString, listType)
-
-            for (dynamicItem in dynamicItems) {
-                var recommendationProductListName: String = ""
-                if (!dynamicItem.recommendationSource.isNullOrEmpty()) {
-                    recommendationProductListName = dynamicItem.recommendationSource!!
-                    if (!dynamicItem.timeFrame.isNullOrBlank() || !dynamicItem.timeFrame.isNullOrEmpty()) {
-                        recommendationProductListName = recommendationProductListName + "|" + dynamicItem.timeFrame
-
-                        if (!dynamicItem.score.isNullOrBlank() || !dynamicItem.score.isNullOrEmpty()) {
-                            recommendationProductListName = recommendationProductListName + "|" + dynamicItem.score
-                        }
-                    }
-
-
-//                if (dynamicItem.timeFrame.isNullOrBlank() && dynamicItem.score.isNullOrBlank()) {
-//                    recommendationProductListName = dynamicItem.recommendationSource + "|null"
-//                } else if (!dynamicItem.timeFrame.isNullOrBlank() && dynamicItem.score.isNullOrBlank()) {
-//                    recommendationProductListName = dynamicItem.recommendationSource + "|" + dynamicItem.timeFrame
-//                } else if (dynamicItem.timeFrame.isNullOrBlank() && !dynamicItem.score.isNullOrBlank()) {
-//                    recommendationProductListName = dynamicItem.recommendationSource + "|null|" + dynamicItem.score
-//                } else if (!dynamicItem.timeFrame.isNullOrBlank() && !dynamicItem.score.isNullOrBlank()) {
-//                    recommendationProductListName = dynamicItem.recommendationSource + "|" + dynamicItem.timeFrame + "|" + dynamicItem.score
-//                }
-
-                    if (!recommendationProductListName.isNullOrBlank()) {
-                        val recommendedProductsString = Gson().toJson(response.params?.recommendedProducts)
-                        var recommendedProductsJSON = JSONObject(recommendedProductsString)
-                        var recommendedProductItemArray: JSONArray? = recommendedProductsJSON.getJSONArray(recommendationProductListName)
-
-                        var i = 0
-                        for (k in 0 until recommendedProductItemArray!!.length()) {
-                            var productModel = parseJsonToProductModel(recommendedProductItemArray!!.getJSONObject(k))
-                            if (!isProductExistInGlobalProductList(productModel)) {
-                                recommendationModel.products?.add(productModel)
-                                i = i + 1
-                            } else {
-                                if (i > 0) {
-                                    i = i - 1
-                                }
-                            }
-
-                            if (i == dynamicItem.itemCount!!) {
-                                break
-                            }
-                        }
-                    }
-                }
-            }
-
-            reformatedReponseModelList.add(recommendationModel)
         }
-
-        }
-
-        productRecommendationGlobalList.clear()
-
-        return reformatedReponseModelList
-    }
-
-    private fun parseJsonToProductModel(productJson : JSONObject) : ProductRecommendationModel {
-        var productRecommendationModel = ProductRecommendationModel()
-
-        if(productJson.has("productId")){
-            productRecommendationModel.productId = productJson.getString("productId")
-        }
-        if(productJson.has("name")){
-            productRecommendationModel.name = productJson.getString("name")
-        }
-        if(productJson.has("url")){
-            productRecommendationModel.url = productJson.getString("url")
-        }
-        if(productJson.has("image")){
-            productRecommendationModel.image = productJson.getString("image")
-        }
-        if(productJson.has("price")){
-            productRecommendationModel.price = productJson.getDouble("price")
-        }
-        if(productJson.has("priceText")){
-            productRecommendationModel.priceText = productJson.getString("priceText")
-        }
-        if(productJson.has("oldPriceText")){
-            productRecommendationModel.oldPriceText = productJson.getString("oldPriceText")
-        }
-        if(productJson.has("specialPrice")){
-            productRecommendationModel.specialPrice = productJson.getDouble("specialPrice")
-        }
-        if(productJson.has("specialPriceText")){
-            productRecommendationModel.specialPriceText = productJson.getString("specialPriceText")
-        }
-        if(productJson.has("categories")) {
-            val categoriesJSONArray = productJson.getJSONArray("categories")
-            val categories = ArrayList<String>()
-            if(categoriesJSONArray != null) {
-                for(i in 0 until categoriesJSONArray.length()) {
-                    categories.add(categoriesJSONArray.getString(i))
-                }
-            }
-            productRecommendationModel.categories = categories
-        }
-        if(productJson.has("language")){
-            productRecommendationModel.language = productJson.getString("language")
-        }
-        if(productJson.has("currency")){
-            productRecommendationModel.currency = productJson.getString("currency")
-        }
-        if(productJson.has("inStock")) {
-            productRecommendationModel.inStock = productJson.getBoolean("inStock")
-        }
-        if(productJson.has("brand")){
-            productRecommendationModel.brand = productJson.getString("brand")
-        }
-        if(productJson.has("oldPrice")){
-            productRecommendationModel.oldPrice = productJson.getDouble("oldPrice")
-        }
-        if(productJson.has("mUrl")){
-            productRecommendationModel.mUrl = productJson.getString("mUrl")
-        }
-        if(productJson.has("imageXS")) {
-            productRecommendationModel.imageXS = productJson.getString("imageXS")
-        }
-        if(productJson.has("imageS")) {
-            productRecommendationModel.imageS = productJson.getString("imageS")
-        }
-        if(productJson.has("imageM")){
-            productRecommendationModel.imageM = productJson.getString("imageM")
-        }
-        if(productJson.has("imageL")){
-            productRecommendationModel.imageL = productJson.getString("imageL")
-        }
-        if(productJson.has("imageXL")){
-            productRecommendationModel.imageXL = productJson.getString("imageXL")
-        }
-        if(productJson.has("additionalImages")){
-           val additionalImagesJSONArray = productJson.getJSONArray("additionalImages")
-            val additionalImages = ArrayList<String>()
-            if(additionalImagesJSONArray != null){
-                for(i in 0 until additionalImagesJSONArray.length()) {
-                    additionalImages.add(additionalImagesJSONArray.getString(i))
-                }
-            }
-            productRecommendationModel.additionalImages = additionalImages
-        }
-
-        if(productJson.has("category")) {
-            val categoryJSONArray = productJson.getJSONArray("category")
-            val category = ArrayList<String>()
-            if(categoryJSONArray != null) {
-                for(i in 0 until categoryJSONArray!!.length()) {
-                    category.add(categoryJSONArray.getString(i))
-                }
-            }
-            productRecommendationModel.category = category
-        }
-        if(productJson.has("mainCategory")){
-            productRecommendationModel.mainCategory = productJson.getString("mainCategory")
-        }
-        if(productJson.has("gender")){
-            productRecommendationModel.gender = productJson.getString("gender")
-        }
-
-        if(productJson.has("colors")){
-            val colorsJSONArray = productJson.getJSONArray("colors")
-            val colors = ArrayList<String>()
-            if(colorsJSONArray != null){
-                for(i in 0 until colorsJSONArray.length()) {
-                    colors.add(colorsJSONArray.getString(i))
-                }
-            }
-            productRecommendationModel.colors = colors
-        }
-
-        if(productJson.has("sizes")){
-            val sizesJSONArray = productJson.getJSONArray("sizes")
-            val sizes = ArrayList<String>()
-
-            if(sizesJSONArray != null){
-                for(i in 0 until sizesJSONArray.length()) {
-                    sizes.add(sizesJSONArray.getString(i))
-                }
-            }
-            productRecommendationModel.sizes = sizes
-        }
-
-        if(productJson.has("allSizes")){
-            val allSizesJSONArray = productJson.getJSONArray("allSizes")
-            val allSizes = ArrayList<String>()
-            if(allSizesJSONArray != null) {
-                for (i in 0 until allSizesJSONArray!!.length()) {
-                    allSizes.add(allSizesJSONArray.getString(i))
-                }
-            }
-            productRecommendationModel.allSizes = allSizes
-        }
-
-        if(productJson.has("labels")){
-            var labelsJSONArray = productJson.getJSONArray("labels")
-            var labels = ArrayList<String>()
-            if(labelsJSONArray != null){
-                for(i in 0 until labelsJSONArray!!.length()) {
-                    labels.add(labelsJSONArray.getString(i))
-                }
-            }
-            productRecommendationModel.labels = labels
-        }
-
-        if(productJson.has("noUpdate")){
-            productRecommendationModel.noUpdate = productJson.getBoolean("noUpdate")
-        }
-
-
-
-        if(productJson.has("params")){
-            val obj =  productJson.getString("params");
-            val paramsMap: Map<String, Any> =Gson().fromJson(obj, object : TypeToken<Map<String, Any>>() {}.type)
-            productRecommendationModel.params =paramsMap
-        }
-
-        if(productJson.has("paramsList")){
-            val paramsListJSONObject = productJson.getJSONObject("paramsList")
-            val paramsList = HashMap<String, List<String>>()
-
-            if(paramsListJSONObject != null) {
-                val keys = paramsListJSONObject.keys()
-                while(keys.hasNext()) {
-                    val key = keys.next()
-                    val valueArray = paramsListJSONObject.getJSONArray(key)
-                    val valueList = ArrayList<String>()
-
-                    for (i in 0 until valueArray.length()) {
-                        valueList.add(valueArray.getString(i))
-                    }
-
-                    paramsList[key] = valueList
-                }
-            }
-
-            productRecommendationModel.paramsList = paramsList
-        }
-
-        if(productJson.has("lastUpdateTime")){
-            productRecommendationModel.lastUpdateTime = productJson.getLong("lastUpdateTime")
-        }
-
-        if(productJson.has("stockCount")){
-            productRecommendationModel.stockCount = productJson.getInt("stockCount")
-        }
-
-        if(productJson.has("stockRatio")) {
-            productRecommendationModel.stockRatio = productJson.getDouble("stockRatio").toFloat()
-        }
-
-        if(productJson.has("stockStatus")) {
-            productRecommendationModel.stockStatus = productJson.getInt("stockStatus")
-        }
-
-        if(productJson.has("publishTime")) {
-            productRecommendationModel.publishTime = productJson.getLong("publishTime")
-        }
-
-        if(productJson.has("combineIds")) {
-            val combineIdsJSONArray = productJson.getJSONArray("combineIds")
-            val combineIds = ArrayList<String>()
-
-            if (combineIdsJSONArray != null) {
-                for (i in 0 until combineIdsJSONArray.length()) {
-                    combineIds.add(combineIdsJSONArray.getString(i))
-                }
-                productRecommendationModel.combineIds = combineIds
-            }
-        }
-
-        if (productJson.has("groupId")) {
-            productRecommendationModel.groupId = productJson.getString("groupId")
-        }
-
-        if (productJson.has("priceSegment")) {
-            productRecommendationModel.priceSegment = productJson.getString("priceSegment")
-        }
-
-        if (productJson.has("lastBoughtTime")) {
-            productRecommendationModel.lastBoughtTime = productJson.getLong("lastBoughtTime")
-
-        }
-
-        if (productJson.has("scoreCount")) {
-            productRecommendationModel.scoreCount = productJson.getInt("scoreCount")
-        }
-
-        if (productJson.has("reviewCount")) {
-            productRecommendationModel.reviewCount = productJson.getInt("reviewCount")
-        }
-
-        if (productJson.has("savingOverTime")) {
-            productRecommendationModel.savingOverTime = productJson.getLong("savingOverTime")
-        }
-
-
-
-
-
-
-        return productRecommendationModel
-    }
-
-    private fun isProductExistInGlobalProductList(productRecommendationModel: ProductRecommendationModel) : Boolean {
-        for(productModel in productRecommendationGlobalList){
-            if(productModel.productId == productRecommendationModel.productId){
-                return true
-                break
-            }
-        }
-        productRecommendationGlobalList.add(productRecommendationModel)
-        return false
     }
 }
