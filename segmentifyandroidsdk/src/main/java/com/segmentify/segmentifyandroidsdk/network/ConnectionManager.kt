@@ -47,8 +47,12 @@ object ConnectionManager {
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            // The SDK's headers first, so that the log shows the request as it is sent.
+            // The SDK's headers and the authentication first, so that the log shows the
+            // request as it is sent: "Authorization: <authHeader>" as configured
+            // (Unifonic), otherwise "?apiKey=<apiKey>". The log redacts the
+            // Authorization header and LogSanitizer masks the apiKey.
             .addInterceptor(Interceptor { chain -> withSdkHeaders(chain) })
+            .addInterceptor(AuthInterceptor { SegmentifyManager.configModel })
             .addInterceptor(
                 SdkLogInterceptor(
                     isVisible = { SegmentifyManager.clientPreferences?.isLogVisible() == true },
@@ -59,10 +63,6 @@ object ConnectionManager {
                     }
                 )
             )
-            // After the log, so neither the Authorization header nor the apiKey
-            // query parameter is logged: "Authorization: <authHeader>" as
-            // configured (Unifonic), otherwise "?apiKey=<apiKey>".
-            .addInterceptor(AuthInterceptor { SegmentifyManager.configModel })
             .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()

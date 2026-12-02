@@ -29,11 +29,11 @@ class AuthInterceptorTest {
         server.shutdown()
     }
 
-    private fun send(config: ConfigModel?): RecordedRequest {
+    private fun send(config: ConfigModel?, path: String = "/add/events/v1.json?instanceId=x"): RecordedRequest {
         val client = OkHttpClient.Builder()
                 .addInterceptor(AuthInterceptor { config })
                 .build()
-        val request = Request.Builder().url(server.url("/add/events/v1.json?instanceId=x")).build()
+        val request = Request.Builder().url(server.url(path)).build()
         client.newCall(request).execute().close()
         return server.takeRequest()
     }
@@ -104,5 +104,21 @@ class AuthInterceptorTest {
         assertNull(AuthInterceptor.authorizationValue(""))
         assertNull(AuthInterceptor.authorizationValue("   "))
         assertNull(AuthInterceptor.authorizationValue(null))
+    }
+
+    @Test
+    fun keyRequest_getsNoApiKeyQuery() {
+        // GET /get/key never took the apiKey in the Segmentify API
+        val recorded = send(ConfigModel().apply { apiKey = "legacy-key" }, "/get/key?count=2")
+
+        assertNull(recorded.requestUrl!!.queryParameter("apiKey"))
+        assertEquals("2", recorded.requestUrl!!.queryParameter("count"))
+    }
+
+    @Test
+    fun keyRequest_stillGetsTheAuthorizationHeader() {
+        val recorded = send(ConfigModel().apply { authHeader = "Basic dG9rZW4=" }, "/get/key?count=1")
+
+        assertEquals("Basic dG9rZW4=", recorded.getHeader("Authorization"))
     }
 }

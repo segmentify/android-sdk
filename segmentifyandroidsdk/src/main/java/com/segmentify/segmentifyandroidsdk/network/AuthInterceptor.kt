@@ -37,7 +37,7 @@ internal class AuthInterceptor(private val configProvider: () -> ConfigModel?) :
         val apiKey = config?.apiKey
         if (authorization != null) {
             builder.header("Authorization", authorization)
-        } else if (!apiKey.isNullOrEmpty()) {
+        } else if (!apiKey.isNullOrEmpty() && !isKeyRequest(request)) {
             builder.url(request.url.newBuilder().addQueryParameter("apiKey", apiKey).build())
         }
 
@@ -45,6 +45,13 @@ internal class AuthInterceptor(private val configProvider: () -> ConfigModel?) :
     }
 
     companion object {
+        /**
+         * The user/session key request (GET /get/key) never took the apiKey in the
+         * Segmentify API, so the query parameter is not added there.
+         */
+        private fun isKeyRequest(request: okhttp3.Request): Boolean =
+            request.url.encodedPath.trimEnd('/').endsWith("/get/key")
+
         /**
          * Returns the Authorization header value: the configured authHeader exactly
          * as given, with no scheme added or removed (so pass e.g. "Basic <token>").
