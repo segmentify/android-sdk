@@ -202,17 +202,26 @@ internal object EventController {
     }
 
     /**
-     * Puts the birth date in the form the backend accepts, and leaves it out
-     * when it is not a date: the rest of the user event is still sent (SFY-29151).
+     * Puts the birth date and isRegistered in the form the backend accepts,
+     * and leaves out one it could not read: the rest of the user event is
+     * still sent (SFY-29151, SFY-29442).
      */
     internal fun prepare(userModel: UserModel) {
-        val given = userModel.birthDate ?: return
-        val birthDate = EventFieldRules.birthDate(given)
-        if (birthDate == null) {
-            // The value itself is not logged: it is the user's birth date, and this log is always on.
-            SegmentifyLogger.printErrorLog("birthDate left out of the user event: expected dd.MM.yyyy or yyyy-MM-dd")
+        userModel.birthDate?.let { given ->
+            val birthDate = EventFieldRules.birthDate(given)
+            if (birthDate == null) {
+                // The value itself is not logged: it is the user's birth date, and this log is always on.
+                SegmentifyLogger.printErrorLog("birthDate left out of the user event: expected dd.MM.yyyy or yyyy-MM-dd")
+            }
+            userModel.birthDate = birthDate
         }
-        userModel.birthDate = birthDate
+        userModel.isRegistered?.let { given ->
+            val isRegistered = EventFieldRules.booleanText(given)
+            if (isRegistered == null) {
+                SegmentifyLogger.printErrorLog("isRegistered left out of the user event: expected true or false, but was \"$given\"")
+            }
+            userModel.isRegistered = isRegistered
+        }
     }
 
     fun sendAddOrRemoveBasket(basketModel: BasketModel){

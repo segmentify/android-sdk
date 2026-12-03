@@ -27,6 +27,15 @@ internal object EventFieldRules {
     }
 
     /**
+     * A yes/no value that the SDK carries as text, as "true" or "false": the
+     * only texts the backend reads as a Boolean. Null when it is neither.
+     */
+    fun booleanText(raw: String?): String? {
+        val text = raw?.trim()?.lowercase(Locale.ROOT)
+        return if (text == "true" || text == "false") text else null
+    }
+
+    /**
      * The birth date as dd.MM.yyyy, or null when it is not a date the SDK can
      * read. ISO dates (yyyy-MM-dd) are converted, because they cannot be
      * mistaken for another date.
