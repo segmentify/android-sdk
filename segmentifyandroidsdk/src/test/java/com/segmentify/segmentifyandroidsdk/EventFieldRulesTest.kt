@@ -124,4 +124,46 @@ class EventFieldRulesTest {
         assertFalse("the backend would reject the whole call: $body", body.has("birthDate"))
         assertEquals("user@example.com", body.get("email").asString)
     }
+
+    // isRegistered (commons UserOperations.isRegistered is a Boolean; SFY-29442)
+
+    @Test
+    fun trueAndFalseAreKeptInTheFormTheBackendReads() {
+        assertEquals("true", EventFieldRules.booleanText("true"))
+        assertEquals("false", EventFieldRules.booleanText("false"))
+        assertEquals("true", EventFieldRules.booleanText(" TRUE "))
+        assertEquals("false", EventFieldRules.booleanText("False"))
+    }
+
+    @Test
+    fun otherTextsAreNotAYesOrNo() {
+        for (value in listOf("yes", "no", "1", "0", "registered", "")) {
+            assertNull("accepted \"$value\"", EventFieldRules.booleanText(value))
+        }
+        assertNull(EventFieldRules.booleanText(null))
+    }
+
+    @Test
+    fun aUserEventCarriesIsRegisteredInTheFormTheBackendReads() {
+        val user = UserModel()
+        user.email = "user@example.com"
+        user.isRegistered = " TRUE "
+
+        EventController.prepare(user)
+
+        assertEquals("true", json(user).get("isRegistered").asString)
+    }
+
+    @Test
+    fun aUserEventWithAnUnreadableIsRegisteredIsSentWithoutIt() {
+        val user = UserModel()
+        user.email = "user@example.com"
+        user.isRegistered = "yes"
+
+        EventController.prepare(user)
+
+        val body = json(user)
+        assertFalse("the backend would reject the whole call: $body", body.has("isRegistered"))
+        assertEquals("user@example.com", body.get("email").asString)
+    }
 }
