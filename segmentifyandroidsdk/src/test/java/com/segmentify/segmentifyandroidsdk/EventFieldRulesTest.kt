@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * SFY-29151: a basket step or birth date the backend cannot read makes it
@@ -82,7 +83,7 @@ class EventFieldRulesTest {
 
     @Test
     fun whatIsNotADateIsNotABirthDate() {
-        for (value in listOf("31.02.1990", "1990-02-31", "17/05/1990", "05.17.1990", "1990", "17.5.90", "yesterday", "")) {
+        for (value in listOf("31.02.1990", "1990-02-31", "17/05/1990", "05.17.1990", "1990", "17.5.90", "yesterday", "", "01.01.0000", "0000-01-01")) {
             assertNull("accepted \"$value\"", EventFieldRules.birthDate(value))
         }
         assertNull(EventFieldRules.birthDate(null))
@@ -97,6 +98,18 @@ class EventFieldRulesTest {
         EventController.prepare(user)
 
         assertEquals("17.05.1990", json(user).get("birthDate").asString)
+    }
+
+    @Test
+    fun anUnreadableBirthDateIsNotWrittenToTheLog() {
+        val user = UserModel()
+        user.birthDate = "17/05/1990"
+
+        EventController.prepare(user)
+
+        val lines = ShadowLog.getLogs().map { it.msg }
+        assertTrue("the app's developer is not told: $lines", lines.any { it.contains("birthDate") })
+        assertFalse("a user's birth date is in the device log: $lines", lines.any { it.contains("17/05/1990") })
     }
 
     @Test
