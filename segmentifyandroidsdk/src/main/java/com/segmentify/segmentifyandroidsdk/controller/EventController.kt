@@ -209,7 +209,8 @@ internal object EventController {
         val given = userModel.birthDate ?: return
         val birthDate = EventFieldRules.birthDate(given)
         if (birthDate == null) {
-            SegmentifyLogger.printErrorLog("birthDate left out of the user event: expected dd.MM.yyyy or yyyy-MM-dd, but was \"$given\"")
+            // The value itself is not logged: it is the user's birth date, and this log is always on.
+            SegmentifyLogger.printErrorLog("birthDate left out of the user event: expected dd.MM.yyyy or yyyy-MM-dd")
         }
         userModel.birthDate = birthDate
     }
