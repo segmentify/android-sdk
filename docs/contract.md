@@ -231,12 +231,7 @@ Checked against `segmentifyandroidsdk/src/main` on `master` (30 November 2026).
 
 ### 4.1 Requests the backend rejects
 
-An unknown enum value or a wrong type fails the parse of the whole body, so gandalf answers `NO_EVENT` and **every event in that call is lost**.
-
-| Gap | Effect |
-|---|---|
-| `sendAddOrRemoveBasket(basketStep: String, …)` passes the host's string through | Anything other than `add`, `remove` or `clear` (for example `ADD`) fails the parse |
-| `UserModel.birthDate` is passed through as given | A value not in `dd.MM.yyyy` fails the parse |
+None known. An unknown enum value or a wrong type fails the parse of the whole body, so gandalf answers `NO_EVENT` and **every event in that call is lost**; `EventFieldRules` keeps the values an app passes in to the forms the backend accepts.
 
 ### 4.2 Fields the backend never sees
 
@@ -259,5 +254,7 @@ An unknown enum value or a wrong type fails the parse of the whole body, so gand
 - Event names (`name` through `@SerializedName`), `userId`, `sessionId`, `device`/`os` (`android`), `osversion`, `lang`, `currency`, `region`, `params`, `sdkVersion`, `testMode`.
 - Every checkout step, including `customer-info` for `sendCustomerInformation` (it was `customer` before SFY-29151, which the backend rejected).
 - `UserModel.mobilePhone` is sent as `phone` (since SFY-29151; it was sent as `mobilePhone` before, which the backend does not read).
+- Basket steps: `add`, `remove` and `clear` are sent lower-cased; an event with any other step is not sent (SFY-29151).
+- `birthDate` as `dd.MM.yyyy`; `yyyy-MM-dd` is converted and any other form is left out (SFY-29151).
 - User steps, interaction (`widgetViewStep` → `step`, `type`) and banner (`bannerType` → `type`) values.
 - `statusCode` other than `SUCCESS` is reported as a failure (SFY-28788).
