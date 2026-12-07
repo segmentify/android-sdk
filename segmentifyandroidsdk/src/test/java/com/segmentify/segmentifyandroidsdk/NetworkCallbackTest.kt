@@ -37,16 +37,24 @@ class NetworkCallbackTest {
         }
     }
 
-    /** A call whose retries answer with [answer] straight away. */
+    /**
+     * A call whose retries answer with [answer] straight away, or fail with
+     * [failure] when one is given.
+     */
     private class FakeCall(
         private val canceled: Boolean = false,
+        private val failure: Throwable? = null,
         private val answer: () -> Response<String> = { serverError() }
     ) : Call<String> {
         var enqueued = 0
 
         override fun enqueue(callback: Callback<String>) {
             enqueued++
-            callback.onResponse(this, answer())
+            if (failure != null) {
+                callback.onFailure(this, failure)
+            } else {
+                callback.onResponse(this, answer())
+            }
         }
 
         override fun clone(): Call<String> = this
@@ -231,5 +239,104 @@ class NetworkCallbackTest {
         assertEquals(2, untyped.successes)
         assertEquals(1, typed.successes)
         assertTrue(untyped.errors.isEmpty() && typed.errors.isEmpty())
+    }
+
+    // SFY-28805: what is worth asking again, and how long to wait before it.
+
+    private fun status(code: Int): Response<String> = Response.error(code, "".toResponseBody(null))
+
+    /** Retries run at once; the waits that were asked for are kept. */
+    private fun RecordingCallback.recordingWaits(): MutableList<Long> {
+        val waits = mutableListOf<Long>()
+        schedule = { delayMillis, retry ->
+            waits.add(delayMillis)
+            retry()
+        }
+        return waits
+    }
+
+    @Test
+    fun aRequestTheServerRefusesAsWrongIsNotSentAgain() {
+        for (code in listOf(400, 401, 403, 404, 422)) {
+            val callback = RecordingCallback()
+            val call = FakeCall(answer = { status(code) })
+
+            callback.onResponse(call, status(code))
+
+            assertEquals("HTTP $code was sent again", 0, call.enqueued)
+            assertEquals(listOf<Int?>(code), callback.errors.map { it.httpStatus })
+        }
+    }
+
+    @Test
+    fun aRequestTheServerCouldNotHandleRightNowIsSentAgain() {
+        for (code in listOf(500, 502, 503, 408, 429)) {
+            val callback = RecordingCallback()
+            val call = FakeCall(answer = { status(code) })
+
+            callback.onResponse(call, status(code))
+
+            assertEquals("HTTP $code", 3, call.enqueued)
+            assertEquals(1, callback.giveUps)
+        }
+    }
+
+    @Test
+    fun aRequestThatDidNotReachTheServerIsSentAgain() {
+        val callback = RecordingCallback()
+        val offline = IOException("offline")
+        val call = FakeCall(failure = offline)
+
+        callback.onFailure(call, offline)
+
+        assertEquals(3, call.enqueued)
+        assertEquals(1, callback.giveUps)
+        assertEquals(offline, callback.errors.single().cause)
+    }
+
+    @Test
+    fun aFailureThatIsNotAboutTheNetworkIsNotSentAgain() {
+        val callback = RecordingCallback()
+        val call = FakeCall()
+
+        callback.onFailure(call, IllegalStateException("could not read the answer"))
+
+        assertEquals(0, call.enqueued)
+        assertEquals(1, callback.giveUps)
+    }
+
+    @Test
+    fun aCanceledRequestIsNotSentAgainAfterAFailure() {
+        val callback = RecordingCallback()
+        val call = FakeCall(canceled = true)
+
+        callback.onFailure(call, IOException("Canceled"))
+
+        assertEquals(0, call.enqueued)
+        assertEquals(1, callback.giveUps)
+    }
+
+    @Test
+    fun eachRetryWaitsLongerThanTheOneBefore() {
+        val callback = RecordingCallback()
+        val waits = callback.recordingWaits()
+
+        callback.onResponse(FakeCall(), serverError())
+
+        assertEquals(3, waits.size)
+        assertTrue("$waits", waits[0] > 0 && waits[0] < waits[1] && waits[1] < waits[2])
+    }
+
+    @Test
+    fun aRetryThatSucceedsEndsInSuccess() {
+        val callback = RecordingCallback()
+        callback.recordingWaits()
+        var answers = 0
+        val call = FakeCall(answer = { if (++answers < 2) serverError() else Response.success("ok") })
+
+        callback.onResponse(call, serverError())
+
+        assertEquals(1, callback.successes)
+        assertEquals(0, callback.giveUps)
     }
 }

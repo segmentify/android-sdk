@@ -13,6 +13,9 @@ abstract class NetworkCallback<T> : Callback<T> {
     private val SUCCESS = "SUCCESS"
     private var retryCount = 0
 
+    /** Runs a retry after a delay in milliseconds. Replaced in tests. */
+    internal var schedule: (delayMillis: Long, retry: () -> Unit) -> Unit = { _, retry -> retry() }
+
     override fun onResponse(call: Call<T>?, response: Response<T>?) {
         if (response == null) {
             giveUp(SegmentifyException("Request ended without a response"))
