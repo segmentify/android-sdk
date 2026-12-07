@@ -43,7 +43,7 @@ abstract class NetworkCallback<T> : Callback<T> {
         }
 
         val error = SegmentifyException("Server answered with HTTP " + response.code(), response.code())
-        if (!isWorthAskingAgain(response.code()) || !retryLater(call)) {
+        if (!isWorthAskingAgain(response.code()) || !retryLater(call, error)) {
             giveUp(error)
         }
     }
@@ -71,8 +71,9 @@ abstract class NetworkCallback<T> : Callback<T> {
         // An IOException means the request did not get an answer: no connection,
         // a timeout. Anything else is a fault in handling the answer, and asking
         // again would end the same way.
-        if (t !is IOException || !retryLater(call)) {
-            giveUp(SegmentifyException("Request failed: " + t.message, null, t))
+        val error = SegmentifyException("Request failed: " + t.message, null, t)
+        if (t !is IOException || !retryLater(call, error)) {
+            giveUp(error)
         }
     }
 
@@ -84,15 +85,18 @@ abstract class NetworkCallback<T> : Callback<T> {
     private fun isWorthAskingAgain(httpStatus: Int): Boolean =
         httpStatus >= 500 || httpStatus == 408 || httpStatus == 429
 
-    /** Schedules the next retry. False when there is none left, or the call was canceled. */
-    private fun retryLater(call: Call<T>?): Boolean {
+    /**
+     * Schedules the next retry. False when there is none left, or the call was
+     * canceled. [error] is what the request ends with if the retry cannot start.
+     */
+    private fun retryLater(call: Call<T>?, error: SegmentifyException): Boolean {
         if (call == null || call.isCanceled || retryCount >= retryDelaysMillis.size) {
             return false
         }
         val delayMillis = retryDelaysMillis[retryCount]
         retryCount++
         SegmentifyLogger.printErrorLog("Retrying in $delayMillis ms ($retryCount out of ${retryDelaysMillis.size})")
-        schedule(delayMillis) { retry(call) }
+        schedule(delayMillis) { retry(call, error) }
         return true
     }
 
@@ -111,11 +115,23 @@ abstract class NetworkCallback<T> : Callback<T> {
         onGiveUp(error)
     }
 
-    private fun retry(call: Call<T>) {
-        call.clone().enqueue(this)
+    /**
+     * Sends the request again. When it was canceled during the wait, or cannot
+     * be started, the request ends here: nothing else would report it.
+     */
+    private fun retry(call: Call<T>, error: SegmentifyException) {
+        if (call.isCanceled) {
+            giveUp(error)
+            return
+        }
+        try {
+            call.clone().enqueue(this)
+        } catch (e: RuntimeException) {
+            giveUp(error)
+        }
     }
 
-    companion object {
+    internal companion object {
         /**
          * How long to wait before each retry; its size is the number of retries.
          * The waits grow so that a server in trouble is not asked again at once.
