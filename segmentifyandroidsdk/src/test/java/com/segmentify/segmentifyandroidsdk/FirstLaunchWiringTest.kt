@@ -1,5 +1,6 @@
 package com.segmentify.segmentifyandroidsdk
 
+import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
 import com.segmentify.segmentifyandroidsdk.network.SdkLogInterceptor
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
 import com.segmentify.segmentifyandroidsdk.controller.SessionWindow
@@ -61,9 +62,13 @@ class FirstLaunchWiringTest {
         @Volatile
         private var keyStatus = 200
 
+        private val productionRetryDelays = NetworkCallback.retryDelaysMillis
+
         @BeforeClass
         @JvmStatic
         fun startServer() {
+            // Same number of retries as in production, without the seconds of waiting.
+            NetworkCallback.retryDelaysMillis = productionRetryDelays.map { 1L }
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path ?: ""
@@ -86,6 +91,7 @@ class FirstLaunchWiringTest {
         @JvmStatic
         fun stopServer() {
             server.shutdown()
+            NetworkCallback.retryDelaysMillis = productionRetryDelays
         }
     }
 

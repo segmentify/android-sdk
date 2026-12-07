@@ -21,6 +21,11 @@ class NetworkCallbackTest {
         var successes = 0
         var giveUps = 0
 
+        init {
+            // No waiting in tests; recordingWaits() keeps the waits asked for.
+            schedule = { _, retry -> retry() }
+        }
+
         override fun onSuccess(response: String) {
             successes++
         }
@@ -149,7 +154,8 @@ class NetworkCallbackTest {
         val callback = RecordingCallback()
         val cause = IOException("offline")
 
-        callback.onFailure(FakeCall(), cause)
+        // Every retry fails the same way, so the last failure is the one reported.
+        callback.onFailure(FakeCall(failure = cause), cause)
 
         assertEquals(1, callback.errors.size)
         assertEquals(null, callback.errors[0].httpStatus)
