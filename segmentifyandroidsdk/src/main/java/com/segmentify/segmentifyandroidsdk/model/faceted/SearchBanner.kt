@@ -35,11 +35,7 @@ class SearchBanner {
 
         companion object {
             fun from(type: String?): SearchType {
-                return if (type == null) {
-                    INSTANT
-                } else valueOf(
-                    type!!
-                )
+                return if (type == null) INSTANT else valueOf(type)
             }
         }
     }
