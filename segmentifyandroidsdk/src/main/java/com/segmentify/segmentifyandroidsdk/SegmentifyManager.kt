@@ -109,7 +109,6 @@ object SegmentifyManager {
             clientPreferences?.setLogVisible(it)
             logVisibleBeforeConfig = null
         }
-        clientPreferences?.getSessionKeepSeconds()!!
         SegmentifyUserAgent.init(context)
         this.configModel.apiKey = appKey
         this.configModel.dataCenterUrl = dataCenterUrl
@@ -928,13 +927,13 @@ object SegmentifyManager {
         }
 
         if (notificationModel.type == NotificationType.CLICK) {
-            if (notificationModel.instanceId.isNullOrEmpty()) {
-                SegmentifyLogger.printErrorLog("You must fill deviceToken before accessing notification click event")
+            val instanceId = notificationModel.instanceId
+            if (instanceId.isNullOrEmpty()) {
+                SegmentifyLogger.printErrorLog("You must fill instanceId before accessing notification click event")
                 return
-            } else {
-                clientPreferences?.setPushCampaignId(notificationModel.instanceId!!)
-                sendClickView(notificationModel.instanceId!!, notificationModel.instanceId!!);
             }
+            clientPreferences?.setPushCampaignId(instanceId)
+            sendClickView(instanceId, instanceId)
         }
         PushController.sendNotificationInteraction(notificationModel)
     }

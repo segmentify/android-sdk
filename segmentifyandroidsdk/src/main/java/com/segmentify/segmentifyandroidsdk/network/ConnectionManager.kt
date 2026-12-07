@@ -69,7 +69,7 @@ object ConnectionManager {
         return chain.proceed(withHeaders)
     }
 
-    private fun <T> service(baseUrl: String?, type: Class<T>, notConfigured: String): T {
+    private fun <T : Any> service(baseUrl: String?, type: Class<T>, notConfigured: String): T {
         if (baseUrl.isNullOrBlank()) {
             throw SegmentifyException(notConfigured)
         }
@@ -81,7 +81,7 @@ object ConnectionManager {
                 .build()
                 .create(type)
         }
-        return type.cast(service)!!
+        return type.cast(service)
     }
 
     fun getUserSessionFactory(): UserSessionFactory {

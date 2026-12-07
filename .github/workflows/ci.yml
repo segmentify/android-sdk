@@ -31,7 +31,7 @@ jobs:
         run: ./gradlew :segmentifyandroidsdk:testDebugUnitTest --stacktrace
 
       - name: No not-null assertions (!!) in the SDK's code
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./scripts/check_no_not_null_assertions.sh
 
       - name: One OkHttp version on the SDK's runtime classpath

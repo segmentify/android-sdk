@@ -53,7 +53,7 @@ class ClientPreferences(context: Context) : PreferencesManager(context) {
     }
 
     fun getApiUrl(): String {
-        return getString(API_URL, "")!!
+        return getString(API_URL, "") ?: ""
     }
 
     fun setApiUrl(apiUrl: String) {
@@ -61,7 +61,7 @@ class ClientPreferences(context: Context) : PreferencesManager(context) {
     }
 
     fun getUserId(): String {
-        return getString(USER_ID, "")!!
+        return getString(USER_ID, "") ?: ""
     }
 
     fun setUserId(userId: String) {
@@ -69,7 +69,7 @@ class ClientPreferences(context: Context) : PreferencesManager(context) {
     }
 
     fun getSessionId(): String {
-        return getString(SESSION_ID, "")!!
+        return getString(SESSION_ID, "") ?: ""
     }
 
     fun setSessionId(userId: String) {
