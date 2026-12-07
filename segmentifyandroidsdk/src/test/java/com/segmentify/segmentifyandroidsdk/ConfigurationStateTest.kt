@@ -1,6 +1,7 @@
 package com.segmentify.segmentifyandroidsdk
 
 import android.os.Looper
+import com.segmentify.segmentifyandroidsdk.model.CdpEventsPayload
 import com.segmentify.segmentifyandroidsdk.model.NotificationModel
 import com.segmentify.segmentifyandroidsdk.model.NotificationType
 import com.segmentify.segmentifyandroidsdk.model.PageModel
@@ -35,6 +36,7 @@ class ConfigurationStateTest {
     companion object {
         private val server = MockWebServer()
         private val paths = CopyOnWriteArrayList<String>()
+        private val eventBodies = CopyOnWriteArrayList<String>()
 
         @BeforeClass
         @JvmStatic
@@ -43,6 +45,9 @@ class ConfigurationStateTest {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path ?: ""
                     paths.add(path)
+                    if (path.startsWith("/add/events")) {
+                        eventBodies.add(request.body.readUtf8())
+                    }
                     if (path.startsWith("/get/key")) {
                         val keys = if (path.contains("count=2")) "[\"user-1\",\"session-1\"]" else "[\"session-1\"]"
                         return MockResponse().setBody(keys)
@@ -184,5 +189,40 @@ class ConfigurationStateTest {
 
         assertTrue("logStatus(true) before config was lost", SegmentifyManager.clientPreferences!!.isLogVisible())
         SegmentifyManager.logStatus(false)
+    }
+
+    // SFY-28805: one send path for every event type.
+
+    @Test
+    fun eventWithoutAnApiKeyFailsThroughOnErrorAndIsNotSent() {
+        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
+        SegmentifyManager.configModel.apiKey = null
+        val page = page()
+        page.userId = "host-user"
+        page.sessionId = "host-session"
+
+        try {
+            SegmentifyManager.sendPageView(page, callback)
+
+            await("the error callback") { errors.size == 1 }
+            settle()
+            assertTrue(errors[0].message!!, errors[0].message!!.contains("config"))
+            assertTrue("sent without an api key: $eventBodies", eventBodies.none { it.contains("host-user") })
+        } finally {
+            SegmentifyManager.configModel.apiKey = "test-api-key"
+        }
+    }
+
+    @Test
+    fun anIdentityThatCouldNotBeSentIsSentWhenAskedAgain() {
+        val identity = CdpEventsPayload(email = "retried-identity@segmentify-sdk.test")
+
+        // Not configured yet: this one cannot be sent.
+        SegmentifyManager.identityUser(identity)
+
+        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
+        SegmentifyManager.identityUser(identity)
+
+        await("the identity event: $eventBodies") { eventBodies.any { it.contains("retried-identity@segmentify-sdk.test") } }
     }
 }
