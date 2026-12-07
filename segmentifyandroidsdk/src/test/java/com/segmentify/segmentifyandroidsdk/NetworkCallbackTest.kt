@@ -47,13 +47,17 @@ class NetworkCallbackTest {
      * [failure] when one is given.
      */
     private class FakeCall(
-        private val canceled: Boolean = false,
+        var canceled: Boolean = false,
         private val failure: Throwable? = null,
+        private val refusesToStart: Boolean = false,
         private val answer: () -> Response<String> = { serverError() }
     ) : Call<String> {
         var enqueued = 0
 
         override fun enqueue(callback: Callback<String>) {
+            if (refusesToStart) {
+                throw IllegalStateException("cannot start")
+            }
             enqueued++
             if (failure != null) {
                 callback.onFailure(this, failure)
@@ -344,5 +348,31 @@ class NetworkCallbackTest {
 
         assertEquals(1, callback.successes)
         assertEquals(0, callback.giveUps)
+    }
+
+    // Review follow-ups: a retry that never starts must still end the request.
+
+    @Test
+    fun aRequestCanceledDuringTheWaitIsNotSentAgain() {
+        val callback = RecordingCallback()
+        val call = FakeCall()
+        callback.schedule = { _, retry ->
+            call.canceled = true
+            retry()
+        }
+
+        callback.onResponse(call, serverError())
+
+        assertEquals(0, call.enqueued)
+        assertEquals(listOf<Int?>(500), callback.errors.map { it.httpStatus })
+    }
+
+    @Test
+    fun aRetryThatCannotStartGivesUpOnce() {
+        val callback = RecordingCallback()
+
+        callback.onResponse(FakeCall(refusesToStart = true), serverError())
+
+        assertEquals(listOf<Int?>(500), callback.errors.map { it.httpStatus })
     }
 }
