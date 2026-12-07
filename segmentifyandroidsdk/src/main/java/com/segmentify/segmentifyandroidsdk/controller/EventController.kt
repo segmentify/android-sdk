@@ -1,12 +1,12 @@
 package com.segmentify.segmentifyandroidsdk.controller
 
-import com.google.gson.internal.LinkedTreeMap
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.*
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedEventResponseModel
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseModel
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
+import com.segmentify.segmentifyandroidsdk.network.Factories.EventFactory
 import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
 import com.segmentify.segmentifyandroidsdk.utils.EventFieldRules
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
@@ -14,6 +14,7 @@ import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
+import retrofit2.Call
 
 internal object EventController {
 
@@ -75,115 +76,97 @@ internal object EventController {
         return SegmentifyException("The event was given up, no user id and session id: " + cause.message, status, cause)
     }
 
-    fun sendPageView(pageModel : PageModel,segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>){
-
-        whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
-
-            ConnectionManager.getEventFactory().sendPageView(pageModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<EventResponseModel>(){
-                        override fun onSuccess(response: EventResponseModel) {
-                            segmentifyCallback.onDataLoaded(reformatResponse(response))
-                        }
-
-                        override fun onGiveUp(error: SegmentifyException) {
-                            segmentifyCallback.onError(error)
-                        }
-                    })
-        }
-
-    }
-
-    fun sendSearchView(pageModel: SearchPageModel, segmentifyCallback: SegmentifyCallback<SearchResponseModel>){
-        whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
-            ConnectionManager.getEventFactory().sendSearchView(pageModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<SearchEventResponseModel>(){
-                        override fun onSuccess(response: SearchEventResponseModel) {
-                            segmentifyCallback.onDataLoaded(reformatSearchResponse(response))
-                        }
-
-                        override fun onGiveUp(error: SegmentifyException) {
-                            segmentifyCallback.onError(error)
-                        }
-                    })
-        }
-    }
-
-    fun reformatSearchResponse(response: SearchEventResponseModel): SearchResponseModel {
-        var returnVal = SearchResponseModel()
-        if (response.search != null && response.search!!.isNotEmpty()) {
-            var list = response.search?.get(0)
-            if (list != null && list.isEmpty().not()) {
-                returnVal = list[0]
-                SegmentifyManager.sendWidgetView("SEARCH", "static")
-                SegmentifyManager.sendImpression("SEARCH", "static")
+    /**
+     * The one way an event leaves the SDK. Waits for the ids, makes the request
+     * with the configured api key and answers at most one of the callbacks.
+     *
+     * [onError] hears every reason the event was not delivered, whether it
+     * never left the queue or the request failed. [onEmptyAnswer] is for
+     * events that count as delivered on a 2xx answer without a body; without
+     * it such an answer is an error.
+     */
+    private fun <T> send(
+        event: SegmentifyObject,
+        onError: ((SegmentifyException) -> Unit)? = null,
+        onEmptyAnswer: (() -> Unit)? = null,
+        onAnswer: (T) -> Unit = {},
+        request: EventFactory.(apiKey: String) -> Call<T>
+    ) {
+        whenSessionReady(event, onError) {
+            val apiKey = SegmentifyManager.configModel.apiKey
+            if (apiKey.isNullOrBlank()) {
+                throw SegmentifyException(ConnectionManager.NOT_CONFIGURED)
             }
+            ConnectionManager.getEventFactory().request(apiKey).enqueue(object : NetworkCallback<T>() {
+                override fun onSuccess(response: T) {
+                    onAnswer(response)
+                }
+
+                override fun onEmptySuccess(error: SegmentifyException) {
+                    if (onEmptyAnswer != null) {
+                        onEmptyAnswer()
+                    } else {
+                        super.onEmptySuccess(error)
+                    }
+                }
+
+                override fun onGiveUp(error: SegmentifyException) {
+                    onError?.invoke(error)
+                }
+            })
         }
-        return returnVal
     }
 
-    fun sendFacetedSearchView(pageModel: SearchFacetedPageModel, segmentifyCallback: SegmentifyCallback<SearchFacetedResponseModel>){
-        whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
-            ConnectionManager.getEventFactory()
-                .sendFacetedSearchView(pageModel, SegmentifyManager.configModel.apiKey!!)
-                .enqueue(object : NetworkCallback<SearchFacetedEventResponseModel>() {
-                    override fun onSuccess(response: SearchFacetedEventResponseModel) {
-                        segmentifyCallback.onDataLoaded(reformatSearchFacetedResponse(response))
-                    }
-
-                    override fun onGiveUp(error: SegmentifyException) {
-                        segmentifyCallback.onError(error)
-                    }
-                })
-        }
+    /** Sends an event whose answer carries recommendations for [callback]. */
+    private fun sendForRecommendations(
+        event: SegmentifyObject,
+        callback: SegmentifyCallback<ArrayList<RecommendationModel>>,
+        request: EventFactory.(apiKey: String) -> Call<EventResponseModel>
+    ) {
+        send<EventResponseModel>(event, { callback.onError(it) }, onAnswer = { callback.onDataLoaded(reformatResponse(it)) }, request = request)
     }
 
-    fun reformatSearchFacetedResponse(response: SearchFacetedEventResponseModel): SearchFacetedResponseModel {
-        var returnVal = SearchFacetedResponseModel()
-        var list = response.search?.get(0)
-        if(list != null && list.isEmpty().not()){
-            returnVal = list[0]
-        }
-
-        return returnVal
+    fun sendPageView(pageModel: PageModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendForRecommendations(pageModel, segmentifyCallback) { sendPageView(pageModel, it) }
     }
 
     fun sendCustomEvent(customEventModel: CustomEventModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-
-        whenSessionReady(customEventModel, { segmentifyCallback.onError(it) }) {
-
-
-            ConnectionManager.getEventFactory().sendCustomEvent(customEventModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<EventResponseModel>() {
-                        override fun onSuccess(response: EventResponseModel) {
-                            segmentifyCallback.onDataLoaded(reformatResponse(response))
-                        }
-
-                        override fun onGiveUp(error: SegmentifyException) {
-                            segmentifyCallback.onError(error)
-                        }
-                    })
-        }
-
-
+        sendForRecommendations(customEventModel, segmentifyCallback) { sendCustomEvent(customEventModel, it) }
     }
 
-    fun sendProductView(productModel: ProductModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>){
+    fun sendProductView(productModel: ProductModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendForRecommendations(productModel, segmentifyCallback) { sendProductView(productModel, it) }
+    }
 
+    fun sendCheckout(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendForRecommendations(checkoutModel, segmentifyCallback) { sendPurchase(checkoutModel, it) }
+    }
 
-        whenSessionReady(productModel, { segmentifyCallback.onError(it) }) {
+    fun sendSearchView(pageModel: SearchPageModel, segmentifyCallback: SegmentifyCallback<SearchResponseModel>) {
+        send<SearchEventResponseModel>(
+            pageModel,
+            { segmentifyCallback.onError(it) },
+            onAnswer = { segmentifyCallback.onDataLoaded(reformatSearchResponse(it)) }
+        ) { sendSearchView(pageModel, it) }
+    }
 
+    fun reformatSearchResponse(response: SearchEventResponseModel): SearchResponseModel {
+        val result = response.search?.firstOrNull()?.firstOrNull() ?: return SearchResponseModel()
+        SegmentifyManager.sendWidgetView("SEARCH", "static")
+        SegmentifyManager.sendImpression("SEARCH", "static")
+        return result
+    }
 
-            ConnectionManager.getEventFactory().sendProductView(productModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<EventResponseModel>() {
-                        override fun onSuccess(response: EventResponseModel) {
-                            segmentifyCallback.onDataLoaded(reformatResponse(response))
-                        }
+    fun sendFacetedSearchView(pageModel: SearchFacetedPageModel, segmentifyCallback: SegmentifyCallback<SearchFacetedResponseModel>) {
+        send<SearchFacetedEventResponseModel>(
+            pageModel,
+            { segmentifyCallback.onError(it) },
+            onAnswer = { segmentifyCallback.onDataLoaded(reformatSearchFacetedResponse(it)) }
+        ) { sendFacetedSearchView(pageModel, it) }
+    }
 
-                        override fun onGiveUp(error: SegmentifyException) {
-                            segmentifyCallback.onError(error)
-                        }
-                    })
-        }
+    fun reformatSearchFacetedResponse(response: SearchFacetedEventResponseModel): SearchFacetedResponseModel {
+        return response.search?.firstOrNull()?.firstOrNull() ?: SearchFacetedResponseModel()
     }
 
     /**
@@ -224,174 +207,89 @@ internal object EventController {
         }
     }
 
-    fun sendAddOrRemoveBasket(basketModel: BasketModel){
+    fun sendAddOrRemoveBasket(basketModel: BasketModel) {
         if (!prepare(basketModel)) {
             return
         }
-
-        whenSessionReady(basketModel) {
-
-            ConnectionManager.getEventFactory().sendAddOrRemoveBasket(basketModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>(){
-                        override fun onSuccess(response: Any) {
-                        }
-                    })
-        }
-
+        send<Any>(basketModel) { sendAddOrRemoveBasket(basketModel, it) }
     }
 
-    fun sendCheckout(checkoutModel: CheckoutModel,segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-
-        whenSessionReady(checkoutModel, { segmentifyCallback.onError(it) }) {
-            ConnectionManager.getEventFactory().sendPurchase(checkoutModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<EventResponseModel>(){
-                        override fun onSuccess(response: EventResponseModel) {
-                            segmentifyCallback.onDataLoaded(reformatResponse(response))
-                        }
-
-                        override fun onGiveUp(error: SegmentifyException) {
-                            segmentifyCallback.onError(error)
-                        }
-                    })
-        }
-
-    }
-
-    fun sendUserOperation(userModel: UserModel){
+    fun sendUserOperation(userModel: UserModel) {
         prepare(userModel)
-
-        whenSessionReady(userModel) {
-
-            ConnectionManager.getEventFactory().sendUserOperation(userModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>(){
-                        override fun onSuccess(response: Any) {
-                        }
-                    })
-        }
+        send<Any>(userModel) { sendUserOperation(userModel, it) }
     }
 
     fun sendUserTraits(userTraitsEventModel: UserTraitsEventModel) {
-
-        whenSessionReady(userTraitsEventModel) {
-
-            ConnectionManager.getEventFactory().sendUserTraits(userTraitsEventModel, SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>() {
-                        override fun onSuccess(response: Any) {
-                        }
-                    })
-        }
+        send<Any>(userTraitsEventModel) { sendUserTraits(userTraitsEventModel, it) }
     }
 
+    /**
+     * [identityPayload] is set for an identity event: it is remembered as sent
+     * once the server took it, and released when it could not be delivered, so
+     * that the same identity can be sent again.
+     */
     fun sendCdpUserEvent(model: UserTraitsEventModel, identityPayload: CdpEventsPayload? = null) {
-
-        whenSessionReady(model) {
-
-            ConnectionManager.getEventFactory().sendUserTraits(model, SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>() {
-                        override fun onSuccess(response: Any) {
-                            if (identityPayload != null) {
-                                CdpUserProfileStore.default.markIdentifySent(identityPayload)
-                            }
-                        }
-
-                        override fun onEmptySuccess(error: SegmentifyException) {
-                            if (identityPayload != null) {
-                                CdpUserProfileStore.default.markIdentifySent(identityPayload)
-                            }
-                        }
-
-                        override fun onGiveUp(error: SegmentifyException) {
-                            if (identityPayload != null) {
-                                CdpUserProfileStore.default.clearInFlightIdentify(identityPayload)
-                            }
-                        }
-                    })
+        val delivered = {
+            if (identityPayload != null) {
+                CdpUserProfileStore.default.markIdentifySent(identityPayload)
+            }
         }
+        send<Any>(
+            model,
+            onError = {
+                if (identityPayload != null) {
+                    CdpUserProfileStore.default.clearInFlightIdentify(identityPayload)
+                }
+            },
+            onEmptyAnswer = delivered,
+            onAnswer = { delivered() }
+        ) { sendUserTraits(model, it) }
     }
 
-    fun sendChangeUser(userChangeModel: UserChangeModel,segmentifyCallback : SegmentifyCallback<Boolean>){
-
-        whenSessionReady(userChangeModel, { segmentifyCallback.onError(it) }) {
-
-            ConnectionManager.getEventFactory().sendChangeUser(userChangeModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>(){
-                        override fun onSuccess(response: Any) {
-                            segmentifyCallback.onDataLoaded(true)
-                        }
-
-                        override fun onEmptySuccess(error: SegmentifyException) {
-                            segmentifyCallback.onDataLoaded(true)
-                        }
-
-                        override fun onGiveUp(error: SegmentifyException) {
-                            segmentifyCallback.onError(error)
-                        }
-                    })
-        }
-
-
+    fun sendChangeUser(userChangeModel: UserChangeModel, segmentifyCallback: SegmentifyCallback<Boolean>) {
+        send<Any>(
+            userChangeModel,
+            { segmentifyCallback.onError(it) },
+            onEmptyAnswer = { segmentifyCallback.onDataLoaded(true) },
+            onAnswer = { segmentifyCallback.onDataLoaded(true) }
+        ) { sendChangeUser(userChangeModel, it) }
     }
 
-    fun sendInteractionEvent(interactionModel: InteractionModel){
-
-        whenSessionReady(interactionModel) {
-            ConnectionManager.getEventFactory().sendInteractionEvent(interactionModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>(){
-                        override fun onSuccess(response: Any) {
-                        }
-                    })
-        }
-
+    fun sendInteractionEvent(interactionModel: InteractionModel) {
+        send<Any>(interactionModel) { sendInteractionEvent(interactionModel, it) }
     }
 
-    fun sendBannerOperations(bannerOperationOperationsModel: BannerOperationsModel){
-
-        whenSessionReady(bannerOperationOperationsModel) {
-            ConnectionManager.getEventFactory().sendBannerOperations(bannerOperationOperationsModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>(){
-                        override fun onSuccess(response: Any) {
-                        }
-                    })
-        }
-
+    fun sendBannerOperations(bannerOperationOperationsModel: BannerOperationsModel) {
+        send<Any>(bannerOperationOperationsModel) { sendBannerOperations(bannerOperationOperationsModel, it) }
     }
 
-    fun sendBannerGroupView(bannerGroupViewModel: BannerGroupViewModel){
-
-        whenSessionReady(bannerGroupViewModel) {
-            ConnectionManager.getEventFactory().sendBannerGroupView(bannerGroupViewModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>(){
-                        override fun onSuccess(response: Any) {
-                            try {
-                                var resp = (response as LinkedTreeMap<String, Any>)
-                                if ((resp.get("statusCode") as String).equals("SUCCESS")) {
-                                    var responses = (resp.get("responses") as ArrayList<Any>)
-                                    if (responses.size > 0) {
-                                        var response = (responses.get(0) as ArrayList<Any>)
-                                        if (response.size > 0) {
-                                            var responseDetail = (response.get(0) as LinkedTreeMap<String, Any>)
-                                            if ((responseDetail.get("type") as String).equals("sendBannerDetails")) {
-                                                SegmentifyManager.sendInternalBannerGroupEvent(bannerGroupViewModel)
-                                            }
-                                        }
-                                    }
-                                }
-                            } catch (err: Exception) {
-                            }
-                        }
-                    })
-        }
+    fun sendBannerGroupView(bannerGroupViewModel: BannerGroupViewModel) {
+        send<Any>(
+            bannerGroupViewModel,
+            onAnswer = { response ->
+                if (asksForBannerDetails(response)) {
+                    SegmentifyManager.sendInternalBannerGroupEvent(bannerGroupViewModel)
+                }
+            }
+        ) { sendBannerGroupView(bannerGroupViewModel, it) }
     }
 
-    fun sendInternalBannerGroup(bannerGroupViewModel: BannerGroupViewModel){
-
-        whenSessionReady(bannerGroupViewModel) {
-            ConnectionManager.getEventFactory().sendInternalBannerGroup(bannerGroupViewModel,SegmentifyManager.configModel.apiKey!!)
-                    .enqueue(object : NetworkCallback<Any>(){
-                        override fun onSuccess(response: Any) {
-                        }
-                    })
+    /**
+     * True when the first answer to a banner group view is `sendBannerDetails`:
+     * the backend does not know this group's banners yet and asks for them.
+     */
+    internal fun asksForBannerDetails(response: Any?): Boolean {
+        val body = response as? Map<*, *> ?: return false
+        if (body["statusCode"] != "SUCCESS") {
+            return false
         }
+        val firstAnswers = (body["responses"] as? List<*>)?.firstOrNull() as? List<*>
+        val firstAnswer = firstAnswers?.firstOrNull() as? Map<*, *>
+        return firstAnswer?.get("type") == "sendBannerDetails"
+    }
+
+    fun sendInternalBannerGroup(bannerGroupViewModel: BannerGroupViewModel) {
+        send<Any>(bannerGroupViewModel) { sendInternalBannerGroup(bannerGroupViewModel, it) }
     }
 
     private fun reformatResponse(eventResponseModel: EventResponseModel) : ArrayList<RecommendationModel> {
