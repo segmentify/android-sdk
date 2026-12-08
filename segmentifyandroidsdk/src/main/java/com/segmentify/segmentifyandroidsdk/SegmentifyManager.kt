@@ -2,6 +2,7 @@ package com.segmentify.segmentifyandroidsdk
 
 import android.content.Context
 import com.segmentify.segmentifyandroidsdk.controller.EventController
+import com.segmentify.segmentifyandroidsdk.controller.SdkFields
 import com.segmentify.segmentifyandroidsdk.controller.KeyController
 import com.segmentify.segmentifyandroidsdk.controller.PushController
 import com.segmentify.segmentifyandroidsdk.model.*
@@ -139,12 +140,7 @@ object SegmentifyManager {
             return
         }
 
-        if (pageModel.subCategory != null) {
-            pageModel.subCategory = pageModel.subCategory
-        }
-
-        pageModel.eventName = Constant.pageViewEventName
-        EventController.sendPageView(pageModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendPageView(pageModel, SdkFields(Constant.pageViewEventName), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -156,8 +152,7 @@ object SegmentifyManager {
     }
 
     fun sendSearchPageView(pageModel: SearchPageModel, segmentifyCallback: SegmentifyCallback<SearchResponseModel>) {
-        pageModel.eventName = Constant.searchViewEventName
-        EventController.sendSearchView(pageModel, object : SegmentifyCallback<SearchResponseModel> {
+        EventController.sendSearchView(pageModel, SdkFields(Constant.searchViewEventName), object : SegmentifyCallback<SearchResponseModel> {
             override fun onDataLoaded(data: SearchResponseModel) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -169,8 +164,7 @@ object SegmentifyManager {
     }
    
     fun sendFacetedSearchPageView(pageModel: SearchFacetedPageModel, segmentifyCallback: SegmentifyCallback<SearchFacetedResponseModel>){
-        pageModel.eventName = Constant.searchViewEventName
-        EventController.sendFacetedSearchView(pageModel, object : SegmentifyCallback<SearchFacetedResponseModel>{
+        EventController.sendFacetedSearchView(pageModel, SdkFields(Constant.searchViewEventName), object : SegmentifyCallback<SearchFacetedResponseModel>{
             override fun onDataLoaded(data: SearchFacetedResponseModel) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -188,10 +182,8 @@ object SegmentifyManager {
             SegmentifyLogger.printErrorLog("you must fill banneroperationsmodel before accessing sendBannerOperationEvent method")
             return
         }
-        bannerOperationsModel.eventName = Constant.bannerOperationsEventName
-        bannerOperationsModel.bannerType = Constant.bannerImpressionStep
 
-        EventController.sendBannerOperations(bannerOperationsModel)
+        EventController.sendBannerOperations(bannerOperationsModel, SdkFields(Constant.bannerOperationsEventName, type = Constant.bannerImpressionStep))
     }
 
     fun sendBannerClickEvent(bannerOperationsModel: BannerOperationsModel) {
@@ -201,10 +193,8 @@ object SegmentifyManager {
         }
 
         addClickedBanner(bannerOperationsModel)
-        bannerOperationsModel.eventName = Constant.bannerOperationsEventName
-        bannerOperationsModel.bannerType = Constant.bannerClickStep
 
-        EventController.sendBannerOperations(bannerOperationsModel)
+        EventController.sendBannerOperations(bannerOperationsModel, SdkFields(Constant.bannerOperationsEventName, type = Constant.bannerClickStep))
     }
 
     fun sendBannerUpdateEvent(bannerOperationsModel: BannerOperationsModel) {
@@ -212,10 +202,8 @@ object SegmentifyManager {
             SegmentifyLogger.printErrorLog("you must fill banneroperationsmodel before accessing bannerGroupViewEvent method")
             return
         }
-        bannerOperationsModel.eventName = Constant.bannerOperationsEventName
-        bannerOperationsModel.bannerType = Constant.bannerUpdateStep
 
-        EventController.sendBannerOperations(bannerOperationsModel)
+        EventController.sendBannerOperations(bannerOperationsModel, SdkFields(Constant.bannerOperationsEventName, type = Constant.bannerUpdateStep))
     }
 
     fun sendBannerGroupViewEvent(bannerGroupViewModel: BannerGroupViewModel) {
@@ -223,9 +211,8 @@ object SegmentifyManager {
             SegmentifyLogger.printErrorLog("you must fill bannergroupviewmodel before accessing bannerGroupViewEvent method")
             return
         }
-        bannerGroupViewModel.eventName = Constant.bannerGroupViewEventName
 
-        EventController.sendBannerGroupView(bannerGroupViewModel)
+        EventController.sendBannerGroupView(bannerGroupViewModel, SdkFields(Constant.bannerGroupViewEventName))
     }
 
     fun sendInternalBannerGroupEvent(bannerGroupViewModel: BannerGroupViewModel) {
@@ -233,9 +220,8 @@ object SegmentifyManager {
             SegmentifyLogger.printErrorLog("you must fill type before accessing InternalBannerGroupEvent method")
             return
         }
-        bannerGroupViewModel.eventName = Constant.internalBannerGroupEventName
 
-        EventController.sendInternalBannerGroup(bannerGroupViewModel)
+        EventController.sendInternalBannerGroup(bannerGroupViewModel, SdkFields(Constant.internalBannerGroupEventName))
     }
 
     fun sendCustomEvent(customEventModel: CustomEventModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
@@ -243,9 +229,8 @@ object SegmentifyManager {
             reject(segmentifyCallback, "you must fill type before accessing sendCustomEvent event method")
             return
         }
-        customEventModel.eventName = Constant.customEventName
 
-        EventController.sendCustomEvent(customEventModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCustomEvent(customEventModel, SdkFields(Constant.customEventName), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -258,10 +243,9 @@ object SegmentifyManager {
 
     fun sendCustomEvent(type: String, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var customEventModel = CustomEventModel()
-        customEventModel.eventName = Constant.customEventName
         customEventModel.type = type
 
-        EventController.sendCustomEvent(customEventModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCustomEvent(customEventModel, SdkFields(Constant.customEventName), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -273,7 +257,6 @@ object SegmentifyManager {
     }
 
     fun sendProductView(productModel: ProductModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        productModel.eventName = Constant.productViewEventName
         if (productModel?.productId == null) {
             reject(segmentifyCallback, "You must fill productId before accessing sendProductView event")
             return
@@ -303,10 +286,9 @@ object SegmentifyManager {
             return
         }
 
-        productModel.activeBanners = clickedBanners
 
 
-        EventController.sendProductView(productModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendProductView(productModel, SdkFields(Constant.productViewEventName, activeBanners = clickedBanners), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -322,7 +304,6 @@ object SegmentifyManager {
                         imageS: String?, imageM: String?, imageL: String?, imageXL: String?, gender: String?,
                         colors: ArrayList<String>?, sizes: ArrayList<String>?, labels: ArrayList<String>?, noUpdate: Boolean?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var productModel = ProductModel()
-        productModel.eventName = Constant.productViewEventName
 
         if (productId == null) {
             reject(segmentifyCallback, "You must fill productId before accessing sendProductView event")
@@ -367,9 +348,8 @@ object SegmentifyManager {
         productModel.sizes = sizes
         productModel.labels = labels
         productModel.noUpdate = noUpdate
-        productModel.activeBanners = clickedBanners
 
-        EventController.sendProductView(productModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendProductView(productModel, SdkFields(Constant.productViewEventName, activeBanners = clickedBanners), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -381,8 +361,6 @@ object SegmentifyManager {
     }
 
     fun sendCustomerInformation(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.customerInformationStep
 
         if (checkoutModel.totalPrice == null) {
             reject(segmentifyCallback, "You must fill totalPrice before accessing sendCustomerInformation event")
@@ -394,7 +372,7 @@ object SegmentifyManager {
             return
         }
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.customerInformationStep), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -407,8 +385,6 @@ object SegmentifyManager {
 
     fun sendCustomerInformation(totalPrice: Double, productList: ArrayList<ProductModel>, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var checkoutModel = CheckoutModel()
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.customerInformationStep
 
         if (totalPrice == null) {
             reject(segmentifyCallback, "You must fill totalPrice before accessing sendCustomerInformation event")
@@ -423,7 +399,7 @@ object SegmentifyManager {
         checkoutModel.totalPrice = totalPrice
         checkoutModel.productList = productList
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.customerInformationStep), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -436,8 +412,6 @@ object SegmentifyManager {
 
     fun sendViewBasket(totalPrice: Double, productList: ArrayList<ProductModel>, currency: String?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var checkoutModel = CheckoutModel()
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.viewBasketStep
 
         if (totalPrice == null) {
             SegmentifyLogger.printErrorLog("You must fill totalPrice before accessing sendViewBasket event")
@@ -454,7 +428,7 @@ object SegmentifyManager {
             checkoutModel.currency = currency
         }
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.viewBasketStep), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -466,8 +440,6 @@ object SegmentifyManager {
     }
 
     fun sendViewBasket(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.viewBasketStep
         if (checkoutModel.totalPrice == null) {
             SegmentifyLogger.printErrorLog("You must fill totalPrice before accessing sendViewBasket event")
         }
@@ -476,7 +448,7 @@ object SegmentifyManager {
             SegmentifyLogger.printErrorLog("you must fill productList before accessing sendViewBasket event method")
         }
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.viewBasketStep), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -488,8 +460,6 @@ object SegmentifyManager {
     }
 
     fun sendPaymentInformation(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.paymentInformationStep
         if (checkoutModel.totalPrice == null) {
             reject(segmentifyCallback, "You must fill totalPrice before accessing sendPaymentInformation event")
             return
@@ -500,7 +470,7 @@ object SegmentifyManager {
             return
         }
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.paymentInformationStep), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -513,8 +483,6 @@ object SegmentifyManager {
 
     fun sendPaymentInformation(totalPrice: Double, productList: ArrayList<ProductModel>, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var checkoutModel = CheckoutModel()
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.paymentInformationStep
         if (checkoutModel.totalPrice == null) {
             reject(segmentifyCallback, "You must fill totalPrice before accessing sendPaymentInformation event")
             return
@@ -528,7 +496,7 @@ object SegmentifyManager {
         checkoutModel.totalPrice = totalPrice
         checkoutModel.productList = productList
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.paymentInformationStep), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -540,7 +508,6 @@ object SegmentifyManager {
     }
 
     fun sendAddOrRemoveBasket(basketModel: BasketModel) {
-        basketModel.eventName = Constant.basketOperationsEventName
 
         if (basketModel.step == null) {
             SegmentifyLogger.printErrorLog("You must fill step before accessing sendAddOrRemoveBasket event method")
@@ -555,14 +522,12 @@ object SegmentifyManager {
             return
         }
 
-        basketModel.activeBanners = clickedBanners
 
-        EventController.sendAddOrRemoveBasket(basketModel)
+        EventController.sendAddOrRemoveBasket(basketModel, SdkFields(Constant.basketOperationsEventName, activeBanners = clickedBanners))
     }
 
     fun sendAddOrRemoveBasket(basketStep: String, productId: String, quantity: Double?, price: Double?) {
         var basketModel = BasketModel()
-        basketModel.eventName = Constant.basketOperationsEventName
 
         if (basketStep == null) {
             SegmentifyLogger.printErrorLog("You must fill step before accessing sendAddOrRemoveBasket event method")
@@ -585,15 +550,12 @@ object SegmentifyManager {
         basketModel.productId = productId
         basketModel.quantity = quantity
         basketModel.price = price
-        basketModel.activeBanners = clickedBanners
 
 
-        EventController.sendAddOrRemoveBasket(basketModel)
+        EventController.sendAddOrRemoveBasket(basketModel, SdkFields(Constant.basketOperationsEventName, activeBanners = clickedBanners))
     }
 
     fun sendPurchase(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.paymentPurchaseStep
 
         if (checkoutModel.totalPrice == null) {
             reject(segmentifyCallback, "You must fill totalPrice before accessing sendPurchase event")
@@ -604,9 +566,8 @@ object SegmentifyManager {
             return
         }
 
-        checkoutModel.activeBanners = clickedBanners
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.paymentPurchaseStep, activeBanners = clickedBanners), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -619,14 +580,11 @@ object SegmentifyManager {
 
     fun sendPurchase(totalPrice: Double, productList: ArrayList<ProductModel>, orderNo: String?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var checkoutModel = CheckoutModel()
-        checkoutModel.eventName = Constant.checkoutEventName
-        checkoutModel.checkoutStep = Constant.paymentPurchaseStep
         checkoutModel.totalPrice = totalPrice
         checkoutModel.productList = productList
-        checkoutModel.activeBanners = clickedBanners
         checkoutModel.orderNo = orderNo
 
-        EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
+        EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.paymentPurchaseStep, activeBanners = clickedBanners), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
                 segmentifyCallback.onDataLoaded(data)
             }
@@ -639,11 +597,9 @@ object SegmentifyManager {
 
     fun sendImpression(instanceId: String, interactionId: String) {
         var interactionModel = InteractionModel()
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.impressionStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.impressionStep))
 
     }
 
@@ -657,20 +613,16 @@ object SegmentifyManager {
             return
         }
 
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.impressionStep
 
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.impressionStep))
     }
 
     fun sendWidgetView(instanceId: String, interactionId: String) {
         var interactionModel = InteractionModel()
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.widgetViewStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
 
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.widgetViewStep))
     }
 
     fun sendWidgetView(interactionModel: InteractionModel) {
@@ -683,20 +635,16 @@ object SegmentifyManager {
             return
         }
 
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.widgetViewStep
 
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.widgetViewStep))
     }
 
     fun sendClickView(instanceId: String, interactionId: String) {
         var interactionModel = InteractionModel()
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.clickStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
 
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.clickStep))
     }
 
     fun sendClickView(interactionModel: InteractionModel) {
@@ -709,20 +657,16 @@ object SegmentifyManager {
             return
         }
 
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.clickStep
 
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.clickStep))
     }
 
     fun sendSearchClickView(instanceId: String, interactionId: String) {
         var interactionModel = InteractionModel()
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.searchStep
         interactionModel.instanceId = instanceId
         interactionModel.interactionId = interactionId
 
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.searchStep))
     }
 
     fun sendSearchClickView(interactionModel: InteractionModel) {
@@ -735,10 +679,8 @@ object SegmentifyManager {
             return
         }
 
-        interactionModel.eventName = Constant.interactionEventName
-        interactionModel.type = Constant.searchStep
 
-        EventController.sendInteractionEvent(interactionModel)
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.searchStep))
     }
 
     fun sendUserTraits(properties: Map<String, Any?>) {
@@ -796,22 +738,18 @@ object SegmentifyManager {
     }
 
     fun sendUserRegister(userModel: UserModel) {
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.registerStep
 
         if (userModel.email == null) {
             SegmentifyLogger.printErrorLog("You must fill email or email before accessing sendUserLogout event")
             return
         }
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.registerStep))
 
     }
 
     fun sendUserRegister(username: String?, fullName: String?, email: String?, mobilePhone: String?, gender: String?, age: String?, birthdate: String?, whatsappNtf: Boolean?, smsNtf: Boolean?, emailNtf: Boolean?) {
         var userModel = UserModel()
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.registerStep
         userModel.externalId = username
         userModel.fullName = fullName
         userModel.email = email
@@ -824,57 +762,47 @@ object SegmentifyManager {
         userModel.whatsappNtf = whatsappNtf
 
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.registerStep))
     }
 
     fun sendUserLogin(userModel: UserModel) {
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.signInStep
 
         if (userModel?.email.isNullOrBlank()) {
             SegmentifyLogger.printErrorLog("You must fill email before accessing change user event")
             return
         }
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.signInStep))
     }
 
     fun sendUserLogin(username: String?, email: String?) {
         var userModel = UserModel()
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.signInStep
         userModel.externalId = username
         userModel.email = email
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.signInStep))
     }
 
     fun sendUserLogout(username: String?, email: String?) {
         var userModel = UserModel()
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.logoutStep
         userModel.externalId = username
         userModel.email = email
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.logoutStep))
     }
 
     fun sendUserUpdate(userModel: UserModel) {
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.updateUserStep
 
         if (userModel.email.isNullOrBlank()) {
             SegmentifyLogger.printErrorLog("You must fill username or email before accessing sendUserUpdate event")
             return
         }
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.updateUserStep))
     }
 
     fun sendUserUpdate(username: String?, fullName: String?, email: String?, mobilePhone: String?, gender: String?, age: String?, birthdate: String?, isRegistered: String?, isLogin: Boolean?, emailNtf: Boolean?, smsNtf: Boolean?, whatsappNtf: Boolean?) {
         var userModel = UserModel()
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.updateUserStep
         userModel.externalId = username
         userModel.fullName = fullName
         userModel.email = email
@@ -890,7 +818,7 @@ object SegmentifyManager {
 
 
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.updateUserStep))
     }
 
     @Deprecated("User change event is deprecated. You do not need to call this method anymore for user ID changes.")
@@ -943,19 +871,15 @@ object SegmentifyManager {
     }
 
     fun clearLastSearchHistory(userModel: UserModel) {
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.deleteLastSearchStep
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.deleteLastSearchStep))
     }
 
     fun clearLastSearchHistory(lastSearchDeletedKeyword: String?) {
         var userModel = UserModel()
-        userModel.eventName = Constant.userOperationEventName
-        userModel.userOperationStep = Constant.deleteLastSearchStep
         userModel.lastSearchDeletedKeywords = lastSearchDeletedKeyword
 
-        EventController.sendUserOperation(userModel)
+        EventController.sendUserOperation(userModel, SdkFields(Constant.userOperationEventName, step = Constant.deleteLastSearchStep))
     }
 
 }
