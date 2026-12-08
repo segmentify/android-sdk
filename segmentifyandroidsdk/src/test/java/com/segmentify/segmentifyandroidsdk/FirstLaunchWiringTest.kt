@@ -8,6 +8,8 @@ import android.os.Looper
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.segmentify.segmentifyandroidsdk.model.BasketModel
+import com.segmentify.segmentifyandroidsdk.model.NotificationModel
+import com.segmentify.segmentifyandroidsdk.model.NotificationType
 import com.segmentify.segmentifyandroidsdk.model.PageModel
 import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
@@ -449,5 +451,43 @@ class FirstLaunchWiringTest {
         assertEquals("true", sent.get("isRegistered").asString)
         assertEquals("1990-05-17", user.birthDate)
         assertEquals(" TRUE ", user.isRegistered)
+    }
+
+    // SFY-28805: push requests are what the app's model held when it was sent, too.
+
+    private fun pushRequests() = events.filter { it.has("deviceToken") }
+
+    @Test
+    fun aPushSubscriptionSentAgainCarriesWhatItHeldWhenTheAppSentIt() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+        eventsToFail.set(1)
+        val notification = NotificationModel()
+        notification.type = NotificationType.PERMISSION_INFO
+        notification.deviceToken = "device-token"
+
+        SegmentifyManager.sendNotification(notification)
+        // The app reuses its model.
+        notification.deviceToken = "another-token"
+
+        await("the subscription and its retry: $events") { pushRequests().size == 2 }
+        assertEquals(listOf("device-token", "device-token"), pushRequests().map { it.get("deviceToken").asString })
+    }
+
+    @Test
+    fun aNotificationInteractionSentAgainCarriesWhatItHeldWhenTheAppSentIt() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+        eventsToFail.set(1)
+        val notification = NotificationModel()
+        notification.type = NotificationType.VIEW
+        notification.instanceId = "push-1"
+        notification.deviceToken = "device-token"
+
+        SegmentifyManager.sendNotificationInteraction(notification)
+        notification.instanceId = "push-2"
+
+        await("the interaction and its retry: $events") { pushRequests().size == 2 }
+        assertEquals(listOf("push-1", "push-1"), pushRequests().map { it.get("instanceId").asString })
     }
 }

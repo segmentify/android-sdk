@@ -1,5 +1,7 @@
 package com.segmentify.segmentifyandroidsdk.controller
 
+import com.google.gson.Gson
+import com.google.gson.JsonObject
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.NotificationModel
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
@@ -12,12 +14,24 @@ import retrofit2.Call
 
 internal object PushController {
 
+    private val gson = Gson()
+
+    /**
+     * The notification as the app's model holds it now. A push request that
+     * fails is sent again seconds later; sending this copy means the retry is
+     * the same request whatever the app does with its model in between.
+     */
+    private fun snapshot(notificationModel: NotificationModel): JsonObject =
+        gson.toJsonTree(notificationModel).asJsonObject
+
     fun sendNotification(notificationModel: NotificationModel) {
-        send("notification model") { push, apiKey -> push.sendNotification(notificationModel, apiKey) }
+        val notification = snapshot(notificationModel)
+        send("notification model") { push, apiKey -> push.postSubscription(notification, apiKey) }
     }
 
     fun sendNotificationInteraction(notificationModel: NotificationModel) {
-        send("notification interaction model") { push, apiKey -> push.sendNotificationInteraction(notificationModel, apiKey) }
+        val notification = snapshot(notificationModel)
+        send("notification interaction model") { push, apiKey -> push.postInteraction(notification, apiKey) }
     }
 
     /**
