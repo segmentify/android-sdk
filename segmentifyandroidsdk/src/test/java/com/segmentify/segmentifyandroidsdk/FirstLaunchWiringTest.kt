@@ -7,7 +7,9 @@ import com.segmentify.segmentifyandroidsdk.controller.SessionWindow
 import android.os.Looper
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.segmentify.segmentifyandroidsdk.model.BasketModel
 import com.segmentify.segmentifyandroidsdk.model.PageModel
+import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
@@ -30,6 +32,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * End to end: the public API, the real controllers and Retrofit, with only the
@@ -58,6 +61,9 @@ class FirstLaunchWiringTest {
         @Volatile
         private var eventBody = "{\"statusCode\":\"SUCCESS\",\"responses\":[[]]}"
 
+        /** How many events the server still answers with HTTP 500 before it follows [eventStatus]. */
+        private val eventsToFail = AtomicInteger(0)
+
         /** Status the server answers key requests with. */
         @Volatile
         private var keyStatus = 200
@@ -81,6 +87,9 @@ class FirstLaunchWiringTest {
                         return MockResponse().setResponseCode(keyStatus).setBody(keys)
                     }
                     events.add(JsonParser.parseString(request.body.readUtf8()).asJsonObject)
+                    if (eventsToFail.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) {
+                        return MockResponse().setResponseCode(500)
+                    }
                     return MockResponse().setResponseCode(eventStatus).setBody(eventBody)
                 }
             }
@@ -121,6 +130,7 @@ class FirstLaunchWiringTest {
         eventStatus = 200
         eventBody = "{\"statusCode\":\"SUCCESS\",\"responses\":[[]]}"
         keyStatus = 200
+        eventsToFail.set(0)
     }
 
     /** Retrofit delivers callbacks on the main looper, which Robolectric only runs on request. */
@@ -355,5 +365,76 @@ class FirstLaunchWiringTest {
         SegmentifyManager.logStatus(false, includeBodies = true)
         assertFalse(SegmentifyManager.logBodies)
         SegmentifyManager.logStatus(false)
+    }
+
+    // SFY-28805: an event is what the app's model held when it was sent.
+
+    private fun configure() {
+        val dataCenterUrl = server.url("/").toString().removeSuffix("/")
+        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
+    }
+
+    private fun eventsNamed(name: String) = events.filter { it.get("name")?.asString == name }
+
+    @Test
+    fun anEventSentAgainCarriesWhatItHeldWhenTheAppSentIt() {
+        configure()
+        eventsToFail.set(1)
+        val page = PageModel()
+        page.category = "Home Page"
+
+        SegmentifyManager.sendPageView(page, callback)
+        // The app reuses its model for the next screen.
+        page.category = "Product Page"
+
+        await("the page view callback") { loaded == 1 }
+        val categories = eventsNamed("PAGE_VIEW").map { it.get("category").asString }
+        assertEquals(listOf("Home Page", "Home Page"), categories)
+    }
+
+    @Test
+    fun anEventThatWaitedForTheIdsCarriesWhatItHeldWhenTheAppSentIt() {
+        val page = PageModel()
+        page.category = "Home Page"
+        configure()
+
+        SegmentifyManager.sendPageView(page, callback)
+        page.category = "Product Page"
+
+        await("the page view callback") { loaded == 1 }
+        assertEquals(listOf("Home Page"), eventsNamed("PAGE_VIEW").map { it.get("category").asString })
+    }
+
+    @Test
+    fun aBasketEventLeavesTheAppsModelAsItWas() {
+        configure()
+        val basket = BasketModel()
+        basket.step = " ADD "
+        basket.productId = "p1"
+        basket.quantity = 1.0
+
+        SegmentifyManager.sendAddOrRemoveBasket(basket)
+
+        await("the basket event") { eventsNamed("BASKET_OPERATIONS").isNotEmpty() }
+        assertEquals("add", eventsNamed("BASKET_OPERATIONS")[0].get("step").asString)
+        assertEquals(" ADD ", basket.step)
+    }
+
+    @Test
+    fun aUserEventLeavesTheAppsModelAsItWas() {
+        configure()
+        val user = UserModel()
+        user.email = "user@example.com"
+        user.birthDate = "1990-05-17"
+        user.isRegistered = " TRUE "
+
+        SegmentifyManager.sendUserUpdate(user)
+
+        await("the user event") { eventsNamed("USER_OPERATIONS").isNotEmpty() }
+        val sent = eventsNamed("USER_OPERATIONS")[0]
+        assertEquals("17.05.1990", sent.get("birthDate").asString)
+        assertEquals("true", sent.get("isRegistered").asString)
+        assertEquals("1990-05-17", user.birthDate)
+        assertEquals(" TRUE ", user.isRegistered)
     }
 }
