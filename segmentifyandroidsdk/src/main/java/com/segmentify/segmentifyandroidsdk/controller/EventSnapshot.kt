@@ -3,6 +3,7 @@ package com.segmentify.segmentifyandroidsdk.controller
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
+import com.segmentify.segmentifyandroidsdk.model.ClickedBannerObject
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyObject
 
 /**
@@ -39,6 +40,22 @@ internal class EventSnapshot private constructor(private val json: JsonObject) {
         return EventSnapshot(changed)
     }
 
+    /**
+     * A snapshot that also says what the SDK decided about this event. Parts
+     * the SDK did not decide stay as the app's model had them.
+     */
+    fun with(sdk: SdkFields?): EventSnapshot {
+        if (sdk == null) {
+            return this
+        }
+        val changed = json.deepCopy()
+        changed.addProperty(NAME, sdk.name)
+        sdk.step?.let { changed.addProperty(STEP, it) }
+        sdk.type?.let { changed.addProperty(TYPE, it) }
+        sdk.activeBanners?.let { changed.add(ACTIVE_BANNERS, gson.toJsonTree(it)) }
+        return EventSnapshot(changed)
+    }
+
     /** The request body. A copy, so that nothing can change this snapshot through it. */
     fun body(): JsonObject = json.deepCopy()
 
@@ -46,6 +63,9 @@ internal class EventSnapshot private constructor(private val json: JsonObject) {
         const val USER_ID = "userId"
         const val SESSION_ID = "sessionId"
         const val NAME = "name"
+        const val STEP = "step"
+        const val TYPE = "type"
+        const val ACTIVE_BANNERS = "activeBanners"
 
         // Same settings as the Gson that Retrofit's converter uses, so the JSON
         // is what the model itself would have been sent as.
@@ -61,3 +81,15 @@ internal class EventSnapshot private constructor(private val json: JsonObject) {
         }
     }
 }
+
+/**
+ * What the SDK itself decides about an event, as opposed to what the app put
+ * into its model: the event's [name], for some events its [step] or [type],
+ * and the banners the user clicked before it.
+ */
+internal class SdkFields(
+    val name: String,
+    val step: String? = null,
+    val type: String? = null,
+    val activeBanners: List<ClickedBannerObject>? = null
+)

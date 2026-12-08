@@ -66,12 +66,13 @@ internal object EventController {
     }
 
     /**
-     * The event as [this] model holds it now, or null when the model cannot be
+     * The event as [this] model holds it now, with what the SDK decided about
+     * it ([sdk]; null when the model already says it), or null when the model cannot be
      * written as JSON; that is reported like any other event that was not sent.
      */
-    private inline fun <reified E : SegmentifyObject> E.snapshot(noinline onError: ((SegmentifyException) -> Unit)? = null): EventSnapshot? {
+    private inline fun <reified E : SegmentifyObject> E.snapshot(sdk: SdkFields?, noinline onError: ((SegmentifyException) -> Unit)? = null): EventSnapshot? {
         return try {
-            EventSnapshot.of(this, E::class.java)
+            EventSnapshot.of(this, E::class.java).with(sdk)
         } catch (e: RuntimeException) {
             report(SegmentifyException("The event could not be read: " + e.message, null, e), onError)
             null
@@ -148,25 +149,25 @@ internal object EventController {
         ) { body, apiKey -> postForRecommendations(body, apiKey) }
     }
 
-    fun sendPageView(pageModel: PageModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        sendForRecommendations(pageModel.snapshot { segmentifyCallback.onError(it) }, segmentifyCallback)
+    fun sendPageView(pageModel: PageModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendForRecommendations(pageModel.snapshot(sdk) { segmentifyCallback.onError(it) }, segmentifyCallback)
     }
 
-    fun sendCustomEvent(customEventModel: CustomEventModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        sendForRecommendations(customEventModel.snapshot { segmentifyCallback.onError(it) }, segmentifyCallback)
+    fun sendCustomEvent(customEventModel: CustomEventModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendForRecommendations(customEventModel.snapshot(sdk) { segmentifyCallback.onError(it) }, segmentifyCallback)
     }
 
-    fun sendProductView(productModel: ProductModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        sendForRecommendations(productModel.snapshot { segmentifyCallback.onError(it) }, segmentifyCallback)
+    fun sendProductView(productModel: ProductModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendForRecommendations(productModel.snapshot(sdk) { segmentifyCallback.onError(it) }, segmentifyCallback)
     }
 
-    fun sendCheckout(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        sendForRecommendations(checkoutModel.snapshot { segmentifyCallback.onError(it) }, segmentifyCallback)
+    fun sendCheckout(checkoutModel: CheckoutModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendForRecommendations(checkoutModel.snapshot(sdk) { segmentifyCallback.onError(it) }, segmentifyCallback)
     }
 
-    fun sendSearchView(pageModel: SearchPageModel, segmentifyCallback: SegmentifyCallback<SearchResponseModel>) {
+    fun sendSearchView(pageModel: SearchPageModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<SearchResponseModel>) {
         send<SearchEventResponseModel>(
-            pageModel.snapshot { segmentifyCallback.onError(it) } ?: return,
+            pageModel.snapshot(sdk) { segmentifyCallback.onError(it) } ?: return,
             { segmentifyCallback.onError(it) },
             onAnswer = { segmentifyCallback.onDataLoaded(reformatSearchResponse(it)) }
         ) { body, apiKey -> postForSearch(body, apiKey) }
@@ -179,9 +180,9 @@ internal object EventController {
         return result
     }
 
-    fun sendFacetedSearchView(pageModel: SearchFacetedPageModel, segmentifyCallback: SegmentifyCallback<SearchFacetedResponseModel>) {
+    fun sendFacetedSearchView(pageModel: SearchFacetedPageModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<SearchFacetedResponseModel>) {
         send<SearchFacetedEventResponseModel>(
-            pageModel.snapshot { segmentifyCallback.onError(it) } ?: return,
+            pageModel.snapshot(sdk) { segmentifyCallback.onError(it) } ?: return,
             { segmentifyCallback.onError(it) },
             onAnswer = { segmentifyCallback.onDataLoaded(reformatSearchFacetedResponse(it)) }
         ) { body, apiKey -> postForFacetedSearch(body, apiKey) }
@@ -197,8 +198,8 @@ internal object EventController {
      * backend would reject the whole call (SFY-29151). The app's model is not
      * changed.
      */
-    internal fun basketEvent(basketModel: BasketModel): EventSnapshot? {
-        val event = basketModel.snapshot() ?: return null
+    internal fun basketEvent(basketModel: BasketModel, sdk: SdkFields? = null): EventSnapshot? {
+        val event = basketModel.snapshot(sdk) ?: return null
         val step = EventFieldRules.basketStep(event.text(STEP))
         if (step == null) {
             SegmentifyLogger.printErrorLog("Basket event not sent: step must be add, remove or clear, but was \"${event.text(STEP)}\"")
@@ -213,8 +214,8 @@ internal object EventController {
      * event is still sent (SFY-29151, SFY-29442). The app's model is not
      * changed.
      */
-    internal fun userEvent(userModel: UserModel): EventSnapshot? {
-        var event = userModel.snapshot() ?: return null
+    internal fun userEvent(userModel: UserModel, sdk: SdkFields? = null): EventSnapshot? {
+        var event = userModel.snapshot(sdk) ?: return null
         event.text(BIRTH_DATE)?.let { given ->
             val birthDate = EventFieldRules.birthDate(given)
             if (birthDate == null) {
@@ -234,20 +235,20 @@ internal object EventController {
     }
 
     // Names of the JSON fields the rules above read and write.
-    private const val STEP = "step"
+    private const val STEP = EventSnapshot.STEP
     private const val BIRTH_DATE = "birthDate"
     private const val IS_REGISTERED = "isRegistered"
 
-    fun sendAddOrRemoveBasket(basketModel: BasketModel) {
-        sendOnly(basketEvent(basketModel))
+    fun sendAddOrRemoveBasket(basketModel: BasketModel, sdk: SdkFields?) {
+        sendOnly(basketEvent(basketModel, sdk))
     }
 
-    fun sendUserOperation(userModel: UserModel) {
-        sendOnly(userEvent(userModel))
+    fun sendUserOperation(userModel: UserModel, sdk: SdkFields?) {
+        sendOnly(userEvent(userModel, sdk))
     }
 
     fun sendUserTraits(userTraitsEventModel: UserTraitsEventModel) {
-        sendOnly(userTraitsEventModel.snapshot())
+        sendOnly(userTraitsEventModel.snapshot(null))
     }
 
     /**
@@ -267,36 +268,36 @@ internal object EventController {
             }
         }
         send<Any>(
-            model.snapshot(notDelivered) ?: return,
+            model.snapshot(null, notDelivered) ?: return,
             onError = notDelivered,
             onEmptyAnswer = delivered,
             onAnswer = { delivered() }
         ) { body, apiKey -> post(body, apiKey) }
     }
 
-    fun sendChangeUser(userChangeModel: UserChangeModel, segmentifyCallback: SegmentifyCallback<Boolean>) {
+    fun sendChangeUser(userChangeModel: UserChangeModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<Boolean>) {
         send<Any>(
-            userChangeModel.snapshot { segmentifyCallback.onError(it) } ?: return,
+            userChangeModel.snapshot(sdk) { segmentifyCallback.onError(it) } ?: return,
             { segmentifyCallback.onError(it) },
             onEmptyAnswer = { segmentifyCallback.onDataLoaded(true) },
             onAnswer = { segmentifyCallback.onDataLoaded(true) }
         ) { body, apiKey -> post(body, apiKey) }
     }
 
-    fun sendInteractionEvent(interactionModel: InteractionModel) {
-        sendOnly(interactionModel.snapshot())
+    fun sendInteractionEvent(interactionModel: InteractionModel, sdk: SdkFields?) {
+        sendOnly(interactionModel.snapshot(sdk))
     }
 
-    fun sendBannerOperations(bannerOperationOperationsModel: BannerOperationsModel) {
-        sendOnly(bannerOperationOperationsModel.snapshot())
+    fun sendBannerOperations(bannerOperationOperationsModel: BannerOperationsModel, sdk: SdkFields?) {
+        sendOnly(bannerOperationOperationsModel.snapshot(sdk))
     }
 
     /**
      * When the backend answers that it does not know this group's banners yet,
      * the same group is sent again as the internal event that carries them.
      */
-    fun sendBannerGroupView(bannerGroupViewModel: BannerGroupViewModel) {
-        val event = bannerGroupViewModel.snapshot() ?: return
+    fun sendBannerGroupView(bannerGroupViewModel: BannerGroupViewModel, sdk: SdkFields?) {
+        val event = bannerGroupViewModel.snapshot(sdk) ?: return
         send<Any>(
             event,
             onAnswer = { response ->
@@ -321,18 +322,16 @@ internal object EventController {
         return firstAnswer?.get("type") == "sendBannerDetails"
     }
 
-    fun sendInternalBannerGroup(bannerGroupViewModel: BannerGroupViewModel) {
-        sendOnly(bannerGroupViewModel.snapshot())
+    fun sendInternalBannerGroup(bannerGroupViewModel: BannerGroupViewModel, sdk: SdkFields?) {
+        sendOnly(bannerGroupViewModel.snapshot(sdk))
     }
 
     private fun reformatResponse(eventResponseModel: EventResponseModel) : ArrayList<RecommendationModel> {
         return RecommendationResponseParser.parse(eventResponseModel) { instanceId, actionId ->
             val interactionModel = InteractionModel()
-            interactionModel.eventName = Constant.interactionEventName
-            interactionModel.type = "impression"
             interactionModel.instanceId = instanceId
             interactionModel.interactionId = actionId
-            sendInteractionEvent(interactionModel)
+            sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.impressionStep))
         }
     }
 }

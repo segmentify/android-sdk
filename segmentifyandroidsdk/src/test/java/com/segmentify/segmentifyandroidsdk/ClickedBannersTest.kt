@@ -1,5 +1,8 @@
 package com.segmentify.segmentifyandroidsdk
 
+import com.segmentify.segmentifyandroidsdk.controller.EventSnapshot
+import com.segmentify.segmentifyandroidsdk.controller.SdkFields
+import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.model.BannerOperationsModel
 import com.segmentify.segmentifyandroidsdk.model.ProductModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
@@ -64,12 +67,15 @@ class ClickedBannersTest {
     @Test
     fun aClickAfterAnEventDoesNotChangeThatEvent() {
         SegmentifyManager.sendBannerClickEvent(banner("first"))
-        val product = product()
-        SegmentifyManager.sendProductView(product, ignore)
+        // What sendProductView does with the clicked banners: they go into the
+        // event's snapshot, no longer into the app's model (SFY-28805).
+        val sdk = SdkFields(Constant.productViewEventName, activeBanners = SegmentifyManager.clickedBanners)
+        val event = EventSnapshot.of(product(), ProductModel::class.java).with(sdk)
 
         SegmentifyManager.sendBannerClickEvent(banner("second"))
 
-        assertEquals("the event's banners changed after it was sent", listOf("first"), product.activeBanners.map { it.title })
+        val titles = event.body().getAsJsonArray("activeBanners").map { it.asJsonObject.get("title").asString }
+        assertEquals("the event's banners changed after it was sent", listOf("first"), titles)
     }
 
     @Test
