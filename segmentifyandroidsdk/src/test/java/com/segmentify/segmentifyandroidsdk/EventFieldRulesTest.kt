@@ -54,9 +54,10 @@ class EventFieldRulesTest {
         val basket = BasketModel()
         basket.step = "ADD"
 
-        assertTrue(EventController.prepare(basket))
+        val event = EventController.basketEvent(basket)
 
-        assertEquals("add", json(basket).get("step").asString)
+        assertEquals("add", event?.body()?.get("step")?.asString)
+        assertEquals("the app's model was changed", "ADD", basket.step)
     }
 
     @Test
@@ -64,7 +65,7 @@ class EventFieldRulesTest {
         val basket = BasketModel()
         basket.step = "wishlist"
 
-        assertFalse("the backend would reject the whole call", EventController.prepare(basket))
+        assertNull("the backend would reject the whole call", EventController.basketEvent(basket))
     }
 
     // Birth date
@@ -95,9 +96,10 @@ class EventFieldRulesTest {
         user.email = "user@example.com"
         user.birthDate = "1990-05-17"
 
-        EventController.prepare(user)
+        val body = EventController.userEvent(user)!!.body()
 
-        assertEquals("17.05.1990", json(user).get("birthDate").asString)
+        assertEquals("17.05.1990", body.get("birthDate").asString)
+        assertEquals("the app's model was changed", "1990-05-17", user.birthDate)
     }
 
     @Test
@@ -105,7 +107,7 @@ class EventFieldRulesTest {
         val user = UserModel()
         user.birthDate = "17/05/1990"
 
-        EventController.prepare(user)
+        EventController.userEvent(user)
 
         val lines = ShadowLog.getLogs().map { it.msg }
         assertTrue("the app's developer is not told: $lines", lines.any { it.contains("birthDate") })
@@ -118,9 +120,7 @@ class EventFieldRulesTest {
         user.email = "user@example.com"
         user.birthDate = "17/05/1990"
 
-        EventController.prepare(user)
-
-        val body = json(user)
+        val body = EventController.userEvent(user)!!.body()
         assertFalse("the backend would reject the whole call: $body", body.has("birthDate"))
         assertEquals("user@example.com", body.get("email").asString)
     }
@@ -149,9 +149,10 @@ class EventFieldRulesTest {
         user.email = "user@example.com"
         user.isRegistered = " TRUE "
 
-        EventController.prepare(user)
+        val body = EventController.userEvent(user)!!.body()
 
-        assertEquals("true", json(user).get("isRegistered").asString)
+        assertEquals("true", body.get("isRegistered").asString)
+        assertEquals("the app's model was changed", " TRUE ", user.isRegistered)
     }
 
     @Test
@@ -160,9 +161,7 @@ class EventFieldRulesTest {
         user.email = "user@example.com"
         user.isRegistered = "yes"
 
-        EventController.prepare(user)
-
-        val body = json(user)
+        val body = EventController.userEvent(user)!!.body()
         assertFalse("the backend would reject the whole call: $body", body.has("isRegistered"))
         assertEquals("user@example.com", body.get("email").asString)
     }
