@@ -32,6 +32,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -64,6 +66,10 @@ class FirstLaunchWiringTest {
         /** How many events the server still answers with HTTP 500 before it follows [eventStatus]. */
         private val eventsToFail = AtomicInteger(0)
 
+        /** While set, key requests are not answered until it opens. */
+        @Volatile
+        private var keyGate: CountDownLatch? = null
+
         /** Status the server answers key requests with. */
         @Volatile
         private var keyStatus = 200
@@ -81,6 +87,7 @@ class FirstLaunchWiringTest {
                     userAgents.add(request.getHeader("User-Agent"))
                     if (path.startsWith("/get/key")) {
                         keyRequests.add(path)
+                        keyGate?.await(10, TimeUnit.SECONDS)
                         // A new session id for every key request: session-1, session-2, ...
                         val session = "session-${keyRequests.size}"
                         val keys = if (path.contains("count=2")) "[\"user-1\",\"$session\"]" else "[\"$session\"]"
@@ -131,6 +138,7 @@ class FirstLaunchWiringTest {
         eventBody = "{\"statusCode\":\"SUCCESS\",\"responses\":[[]]}"
         keyStatus = 200
         eventsToFail.set(0)
+        keyGate = null
     }
 
     /** Retrofit delivers callbacks on the main looper, which Robolectric only runs on request. */
@@ -394,12 +402,17 @@ class FirstLaunchWiringTest {
 
     @Test
     fun anEventThatWaitedForTheIdsCarriesWhatItHeldWhenTheAppSentIt() {
+        val gate = CountDownLatch(1)
+        keyGate = gate
+        configure()
         val page = PageModel()
         page.category = "Home Page"
-        configure()
 
         SegmentifyManager.sendPageView(page, callback)
         page.category = "Product Page"
+        settle()
+        assertTrue("the event did not wait for the ids: $events", events.isEmpty())
+        gate.countDown()
 
         await("the page view callback") { loaded == 1 }
         assertEquals(listOf("Home Page"), eventsNamed("PAGE_VIEW").map { it.get("category").asString })
