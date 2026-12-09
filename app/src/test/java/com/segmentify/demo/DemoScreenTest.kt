@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.segmentify.demo.ui.DemoScreen
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestRecord
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,5 +70,51 @@ class DemoScreenTest {
         compose.setContent { DemoScreen() }
 
         compose.onNodeWithText("No recommendations came back", substring = true).assertIsDisplayed()
+    }
+
+    private fun openDrawer() {
+        compose.setContent { DemoScreen() }
+        compose.onNodeWithText("Developer").performClick()
+    }
+
+    private fun pageViewRequest() = SegmentifyRequestRecord(
+        "POST", "https://per2.segmentify.com/add/events/v1.json?apiKey=key",
+        "{\"name\":\"PAGE_VIEW\",\"category\":\"Home Page\"}", 200, "{\"statusCode\":\"SUCCESS\"}", null, 120
+    )
+
+    @Test
+    fun theDeveloperDrawerListsTheSdksHttpRequests() {
+        Sdk.requests.add(pageViewRequest())
+
+        openDrawer()
+
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("POST /add/events/v1.json · HTTP 200 · 120 ms"))
+        compose.onAllNodesWithText("PAGE_VIEW").onFirst().assertExists()
+    }
+
+    @Test
+    fun aTappedRequestShowsWhatWasSentAndWhatCameBack() {
+        Sdk.requests.clear()
+        Sdk.requests.add(pageViewRequest())
+        openDrawer()
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("PAGE_VIEW"))
+
+        compose.onNodeWithText("PAGE_VIEW").performClick()
+
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("\"category\":\"Home Page\"", substring = true))
+        compose.onNodeWithText("\"statusCode\":\"SUCCESS\"", substring = true).assertExists()
+    }
+
+    @Test
+    fun startingOverEmptiesBothLogs() {
+        Sdk.requests.add(pageViewRequest())
+        openDrawer()
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("Start over as a new user"))
+
+        compose.onNodeWithText("Start over as a new user").performClick()
+
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("HTTP requests (0)"))
+        // Its own item of the lazy list, so it exists once it is scrolled to.
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("SDK calls (0)"))
     }
 }

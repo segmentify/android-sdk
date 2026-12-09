@@ -1,11 +1,15 @@
 package com.segmentify.demo
 
+import com.segmentify.demo.devtools.RequestLog
 import com.segmentify.demo.devtools.SdkLog
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.PageModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * The only place the demo calls the SDK from. Every call is written to
@@ -14,6 +18,27 @@ import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
  */
 object Sdk {
     val log = SdkLog()
+
+    /** The SDK's HTTP requests, once [observeRequests] has been called. */
+    val requests = RequestLog()
+
+    /** Sends every HTTP request of the SDK to [requests]. */
+    fun observeRequests() {
+        SegmentifyManager.setRequestObserver { requests.add(it) }
+    }
+
+    /** Makes the SDK forget its user and empties both logs: the app continues as a new visitor. */
+    fun startOver() {
+        SegmentifyManager.resetIdentity()
+        log.clear()
+        requests.clear()
+        resets.update { it + 1 }
+    }
+
+    private val resets = MutableStateFlow(0)
+
+    /** Changes with every [startOver], so a screen that shows the ids reads them again. */
+    val identityResets: StateFlow<Int> = resets
 
     val userId: String get() = SegmentifyManager.clientPreferences?.getUserId().orEmpty()
     val sessionId: String get() = SegmentifyManager.clientPreferences?.getSessionId().orEmpty()
