@@ -72,4 +72,17 @@ class RequestObserverInterceptorTest {
 
         assertTrue(records.isEmpty())
     }
+
+    /** The key request is a GET: it is reported like any other, without a request body. */
+    @Test
+    fun aRequestWithoutABodyIsReportedWithoutOne() {
+        val client = client(SegmentifyRequestObserver { records.add(it) }, offline)
+        val key = Request.Builder().url("https://events.test/get/key?count=2").build()
+
+        assertThrows(IOException::class.java) { client.newCall(key).execute() }
+
+        assertEquals("GET", records.single().method)
+        assertNull(records.single().requestBody)
+        assertTrue(records.single().url.endsWith("/get/key?count=2"))
+    }
 }

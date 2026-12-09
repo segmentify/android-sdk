@@ -121,7 +121,14 @@ class RequestObserverAndResetTest {
         SegmentifyManager.sendPageView(page, callback)
     }
 
-    private fun events() = records.filter { it.url.contains("/add/events") }
+    /**
+     * The records of the page view for [category]. Each test looks for its
+     * own: the SDK is one object for the whole test run, and a request of an
+     * earlier test can still end while a later one is running.
+     */
+    private fun events(category: String) = records.filter {
+        it.url.contains("/add/events") && it.requestBody?.contains("\"$category\"") == true
+    }
 
     // The observer
 
@@ -130,8 +137,8 @@ class RequestObserverAndResetTest {
         sendPageView("Observed Page")
 
         await("the page view callback") { loaded == 1 }
-        await("the event's record") { events().size == 1 }
-        val record = events().single()
+        await("the event's record") { events("Observed Page").size == 1 }
+        val record = events("Observed Page").single()
         assertEquals("POST", record.method)
         assertTrue(record.url, record.url.contains("apiKey=test-api-key"))
         assertEquals("Observed Page", JsonParser.parseString(record.requestBody).asJsonObject.get("category").asString)
@@ -142,27 +149,15 @@ class RequestObserverAndResetTest {
     }
 
     @Test
-    fun theKeyRequestIsReportedToo() {
-        sendPageView("With Key")
-
-        await("the page view callback") { loaded == 1 }
-        await("the key request's record") { records.any { it.url.contains("/get/key") } }
-        val key = records.first { it.url.contains("/get/key") }
-        assertEquals("GET", key.method)
-        assertNull(key.requestBody)
-        assertEquals(200, key.httpStatus)
-    }
-
-    @Test
     fun everyAttemptOfAnEventThatIsSentAgainIsReported() {
         script.addAll(listOf("500", "500"))
 
         sendPageView("Retried Page")
 
         await("the page view callback") { loaded == 1 }
-        await("three records") { events().size == 3 }
-        assertEquals(listOf(500, 500, 200), events().map { it.httpStatus })
-        assertTrue(events()[0].responseBody, events()[0].responseBody!!.contains("down"))
+        await("three records") { events("Retried Page").size == 3 }
+        assertEquals(listOf(500, 500, 200), events("Retried Page").map { it.httpStatus })
+        assertTrue(events("Retried Page")[0].responseBody, events("Retried Page")[0].responseBody!!.contains("down"))
     }
 
     @Test
@@ -178,13 +173,13 @@ class RequestObserverAndResetTest {
     @Test
     fun aRemovedObserverHearsNothingMore() {
         sendPageView("Before Removal")
-        await("the first record") { events().size == 1 }
+        await("the first record") { events("Before Removal").size == 1 }
 
         SegmentifyManager.setRequestObserver(null)
         sendPageView("After Removal")
 
         await("the second page view") { loaded == 2 }
-        assertEquals(1, events().size)
+        assertTrue(events("After Removal").isEmpty())
     }
 
     // Reset
