@@ -19,11 +19,8 @@ internal class SdkLogInterceptor(
 
     // setLevel, not `level =`: the app brings its own OkHttp, and OkHttp 3 has
     // no level(Level) setter (scripts/check_okhttp3_compat.sh).
-    // The Authorization header (Unifonic authHeader) is never logged.
     private val basic = HttpLoggingInterceptor(logger).setLevel(HttpLoggingInterceptor.Level.BASIC)
-        .also { it.redactHeader("Authorization") }
     private val withBodies = HttpLoggingInterceptor(logger).setLevel(HttpLoggingInterceptor.Level.BODY)
-        .also { it.redactHeader("Authorization") }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         return when {

@@ -78,7 +78,7 @@ internal object EventController {
 
         whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
 
-            ConnectionManager.getEventFactory().sendPageView(pageModel)
+            ConnectionManager.getEventFactory().sendPageView(pageModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<EventResponseModel>(){
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
@@ -94,7 +94,7 @@ internal object EventController {
 
     fun sendSearchView(pageModel: SearchPageModel, segmentifyCallback: SegmentifyCallback<SearchResponseModel>){
         whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
-            ConnectionManager.getEventFactory().sendSearchView(pageModel)
+            ConnectionManager.getEventFactory().sendSearchView(pageModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<SearchEventResponseModel>(){
                         override fun onSuccess(response: SearchEventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatSearchResponse(response))
@@ -123,7 +123,7 @@ internal object EventController {
     fun sendFacetedSearchView(pageModel: SearchFacetedPageModel, segmentifyCallback: SegmentifyCallback<SearchFacetedResponseModel>){
         whenSessionReady(pageModel, { segmentifyCallback.onError(it) }) {
             ConnectionManager.getEventFactory()
-                .sendFacetedSearchView(pageModel)
+                .sendFacetedSearchView(pageModel, SegmentifyManager.configModel.apiKey!!)
                 .enqueue(object : NetworkCallback<SearchFacetedEventResponseModel>() {
                     override fun onSuccess(response: SearchFacetedEventResponseModel) {
                         segmentifyCallback.onDataLoaded(reformatSearchFacetedResponse(response))
@@ -151,7 +151,7 @@ internal object EventController {
         whenSessionReady(customEventModel, { segmentifyCallback.onError(it) }) {
 
 
-            ConnectionManager.getEventFactory().sendCustomEvent(customEventModel)
+            ConnectionManager.getEventFactory().sendCustomEvent(customEventModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<EventResponseModel>() {
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
@@ -172,7 +172,7 @@ internal object EventController {
         whenSessionReady(productModel, { segmentifyCallback.onError(it) }) {
 
 
-            ConnectionManager.getEventFactory().sendProductView(productModel)
+            ConnectionManager.getEventFactory().sendProductView(productModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<EventResponseModel>() {
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
@@ -189,7 +189,7 @@ internal object EventController {
 
         whenSessionReady(basketModel) {
 
-            ConnectionManager.getEventFactory().sendAddOrRemoveBasket(basketModel)
+            ConnectionManager.getEventFactory().sendAddOrRemoveBasket(basketModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
@@ -201,7 +201,7 @@ internal object EventController {
     fun sendWishlist(wishlistModel: WishlistModel){
 
         whenSessionReady(wishlistModel) {
-            ConnectionManager.getEventFactory().sendWishlist(wishlistModel)
+            ConnectionManager.getEventFactory().sendWishlist(wishlistModel, SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
@@ -211,7 +211,7 @@ internal object EventController {
 
     fun sendCheckout(checkoutModel: CheckoutModel,segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         whenSessionReady(checkoutModel, { segmentifyCallback.onError(it) }) {
-            ConnectionManager.getEventFactory().sendPurchase(checkoutModel)
+            ConnectionManager.getEventFactory().sendPurchase(checkoutModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<EventResponseModel>(){
                         override fun onSuccess(response: EventResponseModel) {
                             segmentifyCallback.onDataLoaded(reformatResponse(response))
@@ -229,7 +229,7 @@ internal object EventController {
 
         whenSessionReady(userModel) {
 
-            ConnectionManager.getEventFactory().sendUserOperation(userModel)
+            ConnectionManager.getEventFactory().sendUserOperation(userModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
@@ -241,7 +241,7 @@ internal object EventController {
 
         whenSessionReady(userTraitsEventModel) {
 
-            ConnectionManager.getEventFactory().sendUserTraits(userTraitsEventModel)
+            ConnectionManager.getEventFactory().sendUserTraits(userTraitsEventModel, SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>() {
                         override fun onSuccess(response: Any) {
                         }
@@ -253,7 +253,7 @@ internal object EventController {
 
         whenSessionReady(model) {
 
-            ConnectionManager.getEventFactory().sendUserTraits(model)
+            ConnectionManager.getEventFactory().sendUserTraits(model, SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>() {
                         override fun onSuccess(response: Any) {
                             if (identityPayload != null) {
@@ -280,7 +280,7 @@ internal object EventController {
 
         whenSessionReady(userChangeModel, { segmentifyCallback.onError(it) }) {
 
-            ConnectionManager.getEventFactory().sendChangeUser(userChangeModel)
+            ConnectionManager.getEventFactory().sendChangeUser(userChangeModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                             segmentifyCallback.onDataLoaded(true)
@@ -305,7 +305,7 @@ internal object EventController {
         }
 
         whenSessionReady(interactionModel) {
-            ConnectionManager.getEventFactory().sendInteractionEvent(interactionModel)
+            ConnectionManager.getEventFactory().sendInteractionEvent(interactionModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                             if (SegmentifyManager.clientPreferences?.isLogVisible() == true) {
@@ -320,7 +320,7 @@ internal object EventController {
     fun sendBannerOperations(bannerOperationOperationsModel: BannerOperationsModel){
 
         whenSessionReady(bannerOperationOperationsModel) {
-            ConnectionManager.getEventFactory().sendBannerOperations(bannerOperationOperationsModel)
+            ConnectionManager.getEventFactory().sendBannerOperations(bannerOperationOperationsModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }
@@ -332,7 +332,7 @@ internal object EventController {
     fun sendBannerGroupView(bannerGroupViewModel: BannerGroupViewModel){
 
         whenSessionReady(bannerGroupViewModel) {
-            ConnectionManager.getEventFactory().sendBannerGroupView(bannerGroupViewModel)
+            ConnectionManager.getEventFactory().sendBannerGroupView(bannerGroupViewModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                             try {
@@ -359,7 +359,7 @@ internal object EventController {
     fun sendInternalBannerGroup(bannerGroupViewModel: BannerGroupViewModel){
 
         whenSessionReady(bannerGroupViewModel) {
-            ConnectionManager.getEventFactory().sendInternalBannerGroup(bannerGroupViewModel)
+            ConnectionManager.getEventFactory().sendInternalBannerGroup(bannerGroupViewModel,SegmentifyManager.configModel.apiKey!!)
                     .enqueue(object : NetworkCallback<Any>(){
                         override fun onSuccess(response: Any) {
                         }

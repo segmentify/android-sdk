@@ -6,64 +6,67 @@ import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
 import retrofit2.Call
 import retrofit2.http.Body
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 interface EventFactory {
+
         //POST PageModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendPageView(@Body pageModel: PageModel): Call<EventResponseModel>
+        fun sendPageView(@Body pageModel: PageModel,@Query("apiKey") apiKey : String): Call<EventResponseModel>
 
         //POST CheckoutModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendPurchase(@Body checkoutModel: CheckoutModel): Call<EventResponseModel>
+        fun sendPurchase(@Body checkoutModel: CheckoutModel,@Query("apiKey") apiKey : String): Call<EventResponseModel>
 
         //POST CustomEventModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendCustomEvent(@Body customEventModel: CustomEventModel): Call<EventResponseModel>
+        fun sendCustomEvent(@Body customEventModel: CustomEventModel,@Query("apiKey") apiKey : String): Call<EventResponseModel>
 
         //POST BasketModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendAddOrRemoveBasket(@Body basketModel: BasketModel): Call<Any>
+        fun sendAddOrRemoveBasket(@Body basketModel: BasketModel,@Query("apiKey") apiKey : String): Call<Any>
 
         //POST WishlistModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendWishlist(@Body wishlistModel: WishlistModel): Call<Any>
+        fun sendWishlist(@Body wishlistModel: WishlistModel, @Query("apiKey") apiKey : String): Call<Any>
 
         //POST ProductModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendProductView(@Body productModel: ProductModel): Call<EventResponseModel>
+        fun sendProductView(@Body productModel: ProductModel,@Query("apiKey") apiKey : String): Call<EventResponseModel>
 
         //POST UserModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendUserOperation(@Body userModel: UserModel): Call<Any>
+        fun sendUserOperation(@Body userModel: UserModel,@Query("apiKey") apiKey : String): Call<Any>
 
         @POST("/add/events/v1.json")
-        fun sendUserTraits(@Body userTraitsEventModel: UserTraitsEventModel): Call<Any>
+        fun sendUserTraits(@Body userTraitsEventModel: UserTraitsEventModel, @Query("apiKey") apiKey: String): Call<Any>
 
         //POST UserModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendChangeUser(@Body userChangeModel: UserChangeModel): Call<Any>
+        fun sendChangeUser(@Body userChangeModel: UserChangeModel,@Query("apiKey") apiKey : String): Call<Any>
 
         //POST Interaction Object with types as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendInteractionEvent(@Body interactionModel: InteractionModel): Call<Any>
+        fun sendInteractionEvent(@Body interactionModel: InteractionModel,@Query("apiKey") apiKey : String): Call<Any>
 
         //POST Banner Operation Object with types as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendBannerOperations(@Body bannerOperationsModel: BannerOperationsModel): Call<Any>
+        fun sendBannerOperations(@Body bannerOperationsModel: BannerOperationsModel, @Query("apiKey") apiKey : String): Call<Any>
 
         //POST Banner Group View Object with types as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendBannerGroupView(@Body bannerGroupViewModel: BannerGroupViewModel): Call<Any>
+        fun sendBannerGroupView(@Body bannerGroupViewModel: BannerGroupViewModel,@Query("apiKey") apiKey : String): Call<Any>
 
         //POST Banner Internal Group is an internal event
         @POST("/add/events/v1.json")
-        fun sendInternalBannerGroup(@Body bannerGroupViewModel: BannerGroupViewModel): Call<Any>
+        fun sendInternalBannerGroup(@Body bannerGroupViewModel: BannerGroupViewModel,@Query("apiKey") apiKey : String): Call<Any>
 
         //POST PageModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendSearchView(@Body pageModel: SearchPageModel): Call<SearchEventResponseModel>
+        fun sendSearchView(@Body pageModel: SearchPageModel,@Query("apiKey") apiKey : String): Call<SearchEventResponseModel>
 
         //POST PageModel Object with steps as defined in documentation
         @POST("/add/events/v1.json")
-        fun sendFacetedSearchView(@Body pageModel: SearchFacetedPageModel): Call<SearchFacetedEventResponseModel>
+        fun sendFacetedSearchView(@Body pageModel: SearchFacetedPageModel, @Query("apiKey") apiKey : String): Call<SearchFacetedEventResponseModel>
+
 }

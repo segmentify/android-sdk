@@ -5,7 +5,7 @@ package com.segmentify.segmentifyandroidsdk.utils
  * (`"userId":"..."` and numeric `"phone":123`), map/query strings (`userId=...`)
  * and OkHttp body lines.
  *
- * - Secrets (apiKey, authHeader, tokens, password) are replaced with `<redacted>`.
+ * - Secrets (apiKey, tokens, password) are replaced with `<redacted>`.
  * - Identifiers (userId, ucAccountId, subscriptionId, email, ...) keep only their
  *   last 4 characters, so a log line can still be matched to a request.
  *
@@ -24,7 +24,7 @@ object LogSanitizer {
     private const val VISIBLE_SUFFIX = 4
 
     private val SECRET_KEYS = listOf(
-        "apiKey", "authHeader", "Authorization", "deviceToken", "fcmToken",
+        "apiKey", "deviceToken", "fcmToken",
         "token", "registrationToken", "password"
     )
     private val IDENTIFIER_KEYS = listOf(

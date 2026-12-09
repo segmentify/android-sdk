@@ -99,17 +99,4 @@ class SdkLogInterceptorTest {
 
         assertTrue("logged after it was turned off: $lines", lines.isEmpty())
     }
-
-    @Test
-    fun theAuthorizationHeaderIsNeverLogged() {
-        visible = true
-        bodies = true
-        server.enqueue(MockResponse().setBody("ok"))
-        val request = Request.Builder().url(server.url("/event")).header("Authorization", "Basic made-up-token").build()
-
-        client.newCall(request).execute().close()
-
-        assertTrue("the request headers were not logged: $lines", lines.any { it.startsWith("Authorization:") })
-        assertTrue("the Authorization header was logged: $lines", lines.none { it.contains("made-up-token") })
-    }
 }

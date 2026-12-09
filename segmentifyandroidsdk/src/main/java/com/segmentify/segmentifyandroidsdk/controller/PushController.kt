@@ -3,7 +3,6 @@ package com.segmentify.segmentifyandroidsdk.controller
 import com.google.gson.Gson
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.NotificationModel
-import com.segmentify.segmentifyandroidsdk.network.AuthInterceptor
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
 import com.segmentify.segmentifyandroidsdk.network.Factories.PushFactory
 import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
@@ -17,14 +16,14 @@ import retrofit2.Call
 internal object PushController {
 
     fun sendNotification(notificationModel: NotificationModel, callback: PushResultCallback? = null) {
-        send("notification model", "Notification", "Notification Payload", notificationModel, callback) { push ->
-            push.sendNotification(notificationModel)
+        send("notification model", "Notification", "Notification Payload", notificationModel, callback) { push, apiKey ->
+            push.sendNotification(notificationModel, apiKey)
         }
     }
 
     fun sendNotificationInteraction(notificationModel: NotificationModel) {
-        send("notification interaction model", "Notification interaction", "Notification Interaction Payload", notificationModel, null) { push ->
-            push.sendNotificationInteraction(notificationModel)
+        send("notification interaction model", "Notification interaction", "Notification Interaction Payload", notificationModel, null) { push, apiKey ->
+            push.sendNotificationInteraction(notificationModel, apiKey)
         }
     }
 
@@ -32,9 +31,6 @@ internal object PushController {
      * A call that cannot be made is logged, reported to [callback] if there is
      * one, and dropped. Push calls can come from a messaging service the system
      * started before the app configured the SDK.
-     *
-     * Authentication is added by AuthInterceptor: the authHeader (Unifonic) or
-     * the apiKey query parameter, so either one is enough.
      */
     private fun send(
         what: String,
@@ -42,11 +38,10 @@ internal object PushController {
         payloadLabel: String,
         notificationModel: NotificationModel,
         callback: PushResultCallback?,
-        call: (PushFactory) -> Call<ResponseBody>
+        call: (PushFactory, String) -> Call<ResponseBody>
     ) {
-        val config = SegmentifyManager.configModel
-        val hasAuth = !config.apiKey.isNullOrBlank() || AuthInterceptor.authorizationValue(config.authHeader) != null
-        if (SegmentifyManager.clientPreferences == null || !hasAuth) {
+        val apiKey = SegmentifyManager.configModel.apiKey
+        if (SegmentifyManager.clientPreferences == null || apiKey.isNullOrBlank()) {
             SegmentifyLogger.printErrorLog("Could not send $what: " + ConnectionManager.NOT_CONFIGURED)
             callback?.onError("$label not sent: " + ConnectionManager.NOT_CONFIGURED)
             return
@@ -56,7 +51,7 @@ internal object PushController {
                 SegmentifyLogger.printSuccessLog("$payloadLabel : " + Gson().toJson(notificationModel))
             }
 
-            call(ConnectionManager.getPushFactory()).enqueue(object : NetworkCallback<ResponseBody>() {
+            call(ConnectionManager.getPushFactory(), apiKey).enqueue(object : NetworkCallback<ResponseBody>() {
                 override fun onSuccess(response: ResponseBody) {
                     if (SegmentifyManager.clientPreferences?.isLogVisible() == true) {
                         SegmentifyLogger.printSuccessLog("$label sent successfully")
