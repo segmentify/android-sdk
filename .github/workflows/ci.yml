@@ -57,6 +57,9 @@ jobs:
       - name: Lint
         run: ./gradlew :segmentifyandroidsdk:lintDebug
 
+      - name: Demo app unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
       - name: Build demo app
         run: ./gradlew :app:assembleDebug
 
@@ -76,4 +79,6 @@ jobs:
             minimum-dependencies/build/reports
             minimum-dependencies/build/test-results
             app/build/outputs/mapping
+            app/build/reports
+            app/build/test-results
           if-no-files-found: ignore
