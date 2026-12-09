@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.segmentify.demo.shop.Shop
 
 /** The four tabs of the demo, in the order both platforms show them. */
 enum class DemoTab(val title: String, val glyph: String) {
@@ -31,7 +32,7 @@ enum class DemoTab(val title: String, val glyph: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DemoScreen() {
+fun DemoScreen(shop: Shop? = null) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
 
