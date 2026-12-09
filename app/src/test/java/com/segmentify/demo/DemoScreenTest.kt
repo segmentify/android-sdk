@@ -144,7 +144,7 @@ class DemoScreenTest {
         compose.onNodeWithTag("product-shirt-1").assertExists()
         compose.onNodeWithText("$49.00").assertExists()
         assertEquals(
-            listOf("PAGE_VIEW Home Page", "INTERACTION impression inst-home", "INTERACTION widget-view inst-home"),
+            listOf("PAGE_VIEW Home Page", "INTERACTION widget-view inst-home"),
             events.sent
         )
     }
@@ -157,7 +157,7 @@ class DemoScreenTest {
 
         compose.onNodeWithText("Clothing picks").assertIsDisplayed()
         compose.onNodeWithTag("product-shirt-1").assertExists()
-        assertEquals("PAGE_VIEW Category Page Clothing", events.sent[3])
+        assertEquals("PAGE_VIEW Category Page Clothing", events.sent[2])
 
         compose.onNodeWithText("Back").performClick()
 
@@ -190,11 +190,9 @@ class DemoScreenTest {
         assertEquals(
             listOf(
                 "PAGE_VIEW Home Page",
-                "INTERACTION impression inst-home",
                 "INTERACTION widget-view inst-home",
                 "INTERACTION click inst-home shirt-1",
                 "PRODUCT_VIEW shirt-1",
-                "INTERACTION impression inst-product",
                 "INTERACTION widget-view inst-product",
                 "BASKET_OPERATIONS add shirt-1x1",
                 "PAGE_VIEW Basket Page",

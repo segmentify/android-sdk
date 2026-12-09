@@ -36,11 +36,9 @@ class ShopTest {
         assertEquals(
             listOf(
                 "PAGE_VIEW Home Page",
-                "INTERACTION impression inst-home",
                 "INTERACTION widget-view inst-home",
                 "INTERACTION click inst-home shirt-1",
                 "PRODUCT_VIEW shirt-1",
-                "INTERACTION impression inst-product",
                 "BASKET_OPERATIONS add shirt-1x1",
                 "BASKET_OPERATIONS add mug-1x1",
                 "PAGE_VIEW Basket Page",
@@ -54,6 +52,20 @@ class ShopTest {
         )
     }
 
+    /**
+     * The SDK reports an impression itself for every recommendation it hands
+     * over. The shop must not report a second one.
+     */
+    @Test
+    fun theShopSendsNoImpressionOfItsOwn() {
+        shop.openPage("Home Page") {}
+        shop.openProduct(shirt, from = null) {}
+        shop.addToBasket(shirt)
+        shop.placeOrder {}
+
+        assertTrue(events.sent.toString(), events.sent.none { it.contains("impression") })
+    }
+
     @Test
     fun aCategoryPageSendsItsCategory() {
         shop.openPage("Category Page", "Clothing") {}
@@ -65,7 +77,7 @@ class ShopTest {
     fun aProductOpenedFromOutsideARowSendsNoClick() {
         shop.openProduct(shirt, from = null) {}
 
-        assertEquals(listOf("PRODUCT_VIEW shirt-1", "INTERACTION impression inst-product"), events.sent)
+        assertEquals(listOf("PRODUCT_VIEW shirt-1"), events.sent)
     }
 
     @Test
