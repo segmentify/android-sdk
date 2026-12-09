@@ -15,6 +15,8 @@ import com.segmentify.segmentifyandroidsdk.model.ProductModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.model.SearchPageModel
 import com.segmentify.segmentifyandroidsdk.model.SearchResponseModel
+import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
+import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseModel
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyObject
 import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
@@ -175,6 +177,23 @@ class AppModelsStayUntouchedTest {
         val body = sent(search, "search") { SegmentifyManager.sendSearchPageView(it, callback) }
 
         assertEquals("SEARCH", body.text("name"))
+    }
+
+    @Test
+    fun facetedSearchPageView() {
+        val search = SearchFacetedPageModel()
+        search.query = "shoes"
+        val callback = object : SegmentifyCallback<SearchFacetedResponseModel> {
+            override fun onDataLoaded(data: SearchFacetedResponseModel) {}
+            override fun onError(error: SegmentifyException) {}
+        }
+
+        val body = sent(search, "faceted-search") { SegmentifyManager.sendFacetedSearchPageView(it, callback) }
+
+        assertEquals("SEARCH", body.text("name"))
+        assertEquals("faceted", body.text("type"))
+        assertEquals("page", body.text("trigger"))
+        assertEquals("shoes", body.text("query"))
     }
 
     @Test
