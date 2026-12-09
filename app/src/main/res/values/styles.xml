@@ -8,4 +8,7 @@
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
+    <!-- The demo app draws its own top bar with Compose. -->
+    <style name="Theme.Demo" parent="android:Theme.Material.Light.NoActionBar" />
+
 </resources>

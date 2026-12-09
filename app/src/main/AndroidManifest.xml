@@ -13,18 +13,26 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:name=".MyApp"
+        android:name="com.segmentify.demo.DemoApp"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <activity android:name=".EventActivity"
-            android:exported="true">
+        <!-- The demo app (SFY-28799). -->
+        <activity
+            android:name="com.segmentify.demo.DemoActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Demo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The old sample screens. They stay until the demo app covers what
+             they do, and are no longer on the launcher. -->
+        <activity android:name=".EventActivity"
+            android:exported="false" />
 
         <activity android:name=".MainActivity"
             android:launchMode="singleTask"
