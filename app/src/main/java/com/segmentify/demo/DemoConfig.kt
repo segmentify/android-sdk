@@ -10,4 +10,7 @@ object DemoConfig {
     const val DOMAIN = "playground.segmentify.com"
     const val EVENT_URL = "https://per2.segmentify.com"
     const val PUSH_URL = "https://psh2.segmentify.com"
+
+    /** The catalog's top categories. The SDK has no call that lists them. */
+    val CATEGORIES = listOf("Clothing", "Accessories", "Home")
 }

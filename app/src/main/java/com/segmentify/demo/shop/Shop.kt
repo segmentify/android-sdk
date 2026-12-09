@@ -30,27 +30,75 @@ class Shop(
     val basket = Basket()
 
     /** A page was opened; [onRows] gets its recommendation rows. Every row that came back is reported as an impression. */
-    fun openPage(category: String, subCategory: String? = null, onRows: (List<ProductRow>) -> Unit) {}
+    fun openPage(category: String, subCategory: String? = null, onRows: (List<ProductRow>) -> Unit) {
+        events.pageView(category, subCategory, reported(onRows))
+    }
+
+    /** [onRows], after an impression for every row that can be reported. */
+    private fun reported(onRows: (List<ProductRow>) -> Unit): (List<ProductRow>) -> Unit = { rows ->
+        rows.filter { it.instanceId != null }.forEach { events.impression(it) }
+        onRows(rows)
+    }
 
     /** A row came into view. */
-    fun rowShown(row: ProductRow) {}
+    fun rowShown(row: ProductRow) {
+        if (row.instanceId != null) {
+            events.widgetView(row)
+        }
+    }
 
     /** A product was opened; [from] is the row it was tapped in, if any. */
-    fun openProduct(product: Product, from: ProductRow?, onRows: (List<ProductRow>) -> Unit) {}
+    fun openProduct(product: Product, from: ProductRow?, onRows: (List<ProductRow>) -> Unit) {
+        if (from?.instanceId != null) {
+            events.click(from, product)
+        }
+        events.productView(product, reported(onRows))
+    }
 
-    fun addToBasket(product: Product) {}
+    fun addToBasket(product: Product) {
+        basket.add(product)
+        events.basketAdd(product, 1)
+    }
 
-    fun removeFromBasket(productId: String) {}
+    fun removeFromBasket(productId: String) {
+        val line = basket.remove(productId) ?: return
+        events.basketRemove(line.product, line.quantity)
+    }
 
     /** The basket tab was opened. */
-    fun openBasket(onRows: (List<ProductRow>) -> Unit) {}
+    fun openBasket(onRows: (List<ProductRow>) -> Unit) {
+        openPage("Basket Page", null, onRows)
+        val lines = basket.lines.value
+        if (lines.isNotEmpty()) {
+            events.viewBasket(lines, basket.total)
+        }
+    }
 
     /** Checkout, first step. */
-    fun submitCustomerDetails() {}
+    fun submitCustomerDetails() {
+        val lines = basket.lines.value
+        if (lines.isNotEmpty()) {
+            events.customerInformation(lines, basket.total)
+        }
+    }
 
     /** Checkout, second step. */
-    fun submitPayment() {}
+    fun submitPayment() {
+        val lines = basket.lines.value
+        if (lines.isNotEmpty()) {
+            events.paymentInformation(lines, basket.total)
+        }
+    }
 
     /** Places the order and empties the basket; returns the order number, or null for an empty basket. */
-    fun placeOrder(onRows: (List<ProductRow>) -> Unit): String? = null
+    fun placeOrder(onRows: (List<ProductRow>) -> Unit): String? {
+        val lines = basket.lines.value
+        if (lines.isEmpty()) {
+            return null
+        }
+        val orderNo = orderNumber()
+        events.purchase(lines, basket.total, orderNo, reported(onRows))
+        basket.clear()
+        return orderNo
+    }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.shop.Shop
 import com.segmentify.demo.ui.DemoScreen
@@ -177,7 +178,8 @@ class DemoScreenTest {
         compose.setContent { DemoScreen(Shop(events, orderNumber = { "VM-1001" })) }
 
         compose.onNodeWithTag("product-shirt-1").performClick()
-        compose.onNodeWithText("Add to basket").performClick()
+        // Below the product's image, which fills the first screen.
+        compose.onNodeWithText("Add to basket").performScrollTo().performClick()
         compose.onNodeWithTag("tab-Basket").performClick()
         compose.onNodeWithText("Total: $49.00").assertIsDisplayed()
         compose.onNodeWithText("Checkout").performClick()

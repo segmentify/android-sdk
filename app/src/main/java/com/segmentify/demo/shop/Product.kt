@@ -29,7 +29,29 @@ data class ProductRow(
 fun formatPrice(amount: Double): String = String.format(Locale.US, "$%.2f", amount)
 
 /** Null when the recommendation carries no product id: nothing could be done with it. */
-fun ProductRecommendationModel.toProduct(): Product? = null
+fun ProductRecommendationModel.toProduct(): Product? {
+    val id = productId?.takeIf { it.isNotBlank() } ?: return null
+    return Product(
+        id = id,
+        name = name?.takeIf { it.isNotBlank() } ?: id,
+        price = price ?: 0.0,
+        image = listOf(image, imageM, imageL, imageS).firstOrNull { !it.isNullOrBlank() },
+        categories = categories?.takeIf { it.isNotEmpty() } ?: category.orEmpty(),
+        url = url?.takeIf { it.isNotBlank() }
+    )
+}
 
 /** The rows a page shows: one per recommendation that has products. */
-fun rows(recommendations: List<RecommendationModel>): List<ProductRow> = emptyList()
+fun rows(recommendations: List<RecommendationModel>): List<ProductRow> = recommendations.mapNotNull { recommendation ->
+    val products = recommendation.products.orEmpty().mapNotNull { it.toProduct() }
+    if (products.isEmpty()) {
+        null
+    } else {
+        ProductRow(
+            title = recommendation.notificationTitle?.takeIf { it.isNotBlank() } ?: "Recommended",
+            instanceId = recommendation.instanceId?.takeIf { it.isNotBlank() },
+            actionId = recommendation.actionId?.takeIf { it.isNotBlank() },
+            products = products
+        )
+    }
+}

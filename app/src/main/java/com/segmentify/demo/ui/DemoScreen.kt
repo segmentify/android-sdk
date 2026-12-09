@@ -1,5 +1,6 @@
 package com.segmentify.demo.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,13 +14,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.segmentify.demo.Sdk
+import com.segmentify.demo.shop.Product
+import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.shop.Shop
 
 /** The four tabs of the demo, in the order both platforms show them. */
@@ -30,39 +37,104 @@ enum class DemoTab(val title: String, val glyph: String) {
     ACCOUNT("Account", "☺")
 }
 
+/** A screen opened on top of a tab. */
+private sealed interface Pushed {
+    val title: String
+
+    data class Category(val name: String) : Pushed {
+        override val title get() = name
+    }
+
+    data class ProductDetail(val product: Product, val from: ProductRow?) : Pushed {
+        override val title get() = product.name
+    }
+
+    data object Checkout : Pushed {
+        override val title get() = "Checkout"
+    }
+
+    data class OrderPlaced(val orderNo: String) : Pushed {
+        override val title get() = "Order placed"
+    }
+}
+
+/**
+ * The app: four tabs, and the screens a tab opens on top of itself. The tab
+ * bar stays visible; choosing a tab closes what was opened.
+ *
+ * [shop] is the SDK-backed one unless a test brings its own.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DemoScreen(shop: Shop? = null) {
+fun DemoScreen(shop: Shop = Sdk.shop) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    // Not saved across a configuration change: the screens hold products, which came from the network.
+    var pushed by remember { mutableStateOf(listOf<Pushed>()) }
+    var orderRows by remember { mutableStateOf(listOf<ProductRow>()) }
+    val basketLines by shop.basket.lines.collectAsState()
+
+    val top = pushed.lastOrNull()
+    val openProduct: (Product, ProductRow?) -> Unit = { product, from -> pushed = pushed + Pushed.ProductDetail(product, from) }
+    BackHandler(enabled = top != null) { pushed = pushed.dropLast(1) }
 
     MaterialTheme {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Vela Market") },
+                    title = { Text(top?.title ?: "Vela Market", maxLines = 1) },
+                    navigationIcon = {
+                        if (top != null) {
+                            TextButton(onClick = { pushed = pushed.dropLast(1) }) { Text("Back") }
+                        }
+                    },
                     actions = { TextButton(onClick = { drawerOpen = true }) { Text("Developer") } }
                 )
             },
             bottomBar = {
                 NavigationBar {
                     for (item in DemoTab.values()) {
+                        val count = basketLines.sumOf { it.quantity }
                         NavigationBarItem(
                             selected = tab == item,
-                            onClick = { tab = item },
+                            onClick = {
+                                tab = item
+                                pushed = emptyList()
+                            },
                             icon = { Text(item.glyph) },
-                            label = { Text(item.title) }
+                            label = { Text(if (item == DemoTab.BASKET && count > 0) "${item.title} ($count)" else item.title) },
+                            modifier = Modifier.testTag("tab-${item.title}")
                         )
                     }
                 }
             }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
-                when (tab) {
-                    DemoTab.HOME -> HomeScreen()
-                    DemoTab.SEARCH -> ComingScreen("Search", "Search box and faceted results arrive in step 3.")
-                    DemoTab.BASKET -> ComingScreen("Basket", "Basket and checkout arrive in step 2.")
-                    DemoTab.ACCOUNT -> ComingScreen("Account", "Sign in, consent and push arrive in step 4.")
+                when (top) {
+                    is Pushed.Category -> CategoryScreen(shop, top.name, openProduct)
+                    is Pushed.ProductDetail -> ProductScreen(shop, top.product, top.from, openProduct)
+                    Pushed.Checkout -> CheckoutScreen(
+                        shop,
+                        onPlaced = { pushed = listOf(Pushed.OrderPlaced(it)) },
+                        onOrderRows = { orderRows = it }
+                    )
+                    is Pushed.OrderPlaced -> OrderPlacedScreen(shop, top.orderNo, orderRows, openProduct) {
+                        tab = DemoTab.HOME
+                        pushed = emptyList()
+                    }
+                    null -> when (tab) {
+                        DemoTab.HOME -> HomeScreen(shop, onCategory = { pushed = pushed + Pushed.Category(it) }, onProduct = openProduct)
+                        DemoTab.SEARCH -> ComingScreen("Search", "Search box and faceted results arrive in step 3.")
+                        DemoTab.BASKET -> BasketScreen(
+                            shop,
+                            onCheckout = {
+                                orderRows = emptyList()
+                                pushed = pushed + Pushed.Checkout
+                            },
+                            onProduct = openProduct
+                        )
+                        DemoTab.ACCOUNT -> ComingScreen("Account", "Sign in, consent and push arrive in step 4.")
+                    }
                 }
             }
         }
