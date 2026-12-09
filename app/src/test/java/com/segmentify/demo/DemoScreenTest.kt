@@ -114,6 +114,7 @@ class DemoScreenTest {
         compose.onNodeWithText("Start over as a new user").performClick()
 
         compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("HTTP requests (0)"))
-        compose.onNodeWithText("SDK calls (0)").assertExists()
+        // Its own item of the lazy list, so it exists once it is scrolled to.
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("SDK calls (0)"))
     }
 }
