@@ -1,5 +1,6 @@
 package com.segmentify.demo
 
+import com.segmentify.demo.devtools.RequestLog
 import com.segmentify.demo.devtools.SdkLog
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.PageModel
@@ -14,6 +15,15 @@ import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
  */
 object Sdk {
     val log = SdkLog()
+
+    /** The SDK's HTTP requests, once [observeRequests] has been called. */
+    val requests = RequestLog()
+
+    /** Sends every HTTP request of the SDK to [requests]. */
+    fun observeRequests() {}
+
+    /** Makes the SDK forget its user and empties both logs: the app continues as a new visitor. */
+    fun startOver() {}
 
     val userId: String get() = SegmentifyManager.clientPreferences?.getUserId().orEmpty()
     val sessionId: String get() = SegmentifyManager.clientPreferences?.getSessionId().orEmpty()
