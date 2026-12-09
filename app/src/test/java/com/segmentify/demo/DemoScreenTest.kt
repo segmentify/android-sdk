@@ -10,8 +10,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.segmentify.demo.shop.ProductRow
+import com.segmentify.demo.shop.Shop
 import com.segmentify.demo.ui.DemoScreen
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestRecord
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,9 +50,9 @@ class DemoScreenTest {
     fun aTabThatIsNotBuiltYetSaysWhenItArrives() {
         compose.setContent { DemoScreen() }
 
-        compose.onNodeWithText("Basket").performClick()
+        compose.onNodeWithText("Search").performClick()
 
-        compose.onNodeWithText("step 2", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("step 3", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -116,5 +120,103 @@ class DemoScreenTest {
         compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("HTTP requests (0)"))
         // Its own item of the lazy list, so it exists once it is scrolled to.
         compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("SDK calls (0)"))
+    }
+
+    // Step 2, the shop screens, with a shop that answers from a list instead of the SDK.
+
+    private val clothing = ProductRow("Clothing picks", "inst-category", "act-category", listOf(shirt))
+
+    private val events = FakeShopEvents { page ->
+        when (page) {
+            "Home Page" -> listOf(popular)
+            "Product Page" -> listOf(similar)
+            "Category Page Clothing" -> listOf(clothing)
+            else -> emptyList()
+        }
+    }
+
+    @Test
+    fun homeShowsTheCategoriesAndARowPerRecommendation() {
+        compose.setContent { DemoScreen(Shop(events)) }
+
+        compose.onNodeWithTag("category-Clothing").assertIsDisplayed()
+        compose.onNodeWithText("Popular right now").assertIsDisplayed()
+        compose.onNodeWithTag("product-shirt-1").assertExists()
+        compose.onNodeWithText("$49.00").assertExists()
+        assertEquals(
+            listOf("PAGE_VIEW Home Page", "INTERACTION impression inst-home", "INTERACTION widget-view inst-home"),
+            events.sent
+        )
+    }
+
+    @Test
+    fun aCategoryShowsItsProductsAndGoesBack() {
+        compose.setContent { DemoScreen(Shop(events)) }
+
+        compose.onNodeWithTag("category-Clothing").performClick()
+
+        compose.onNodeWithText("Clothing picks").assertIsDisplayed()
+        compose.onNodeWithTag("product-shirt-1").assertExists()
+        assertEquals("PAGE_VIEW Category Page Clothing", events.sent[3])
+
+        compose.onNodeWithText("Back").performClick()
+
+        compose.onNodeWithText("Popular right now").assertIsDisplayed()
+    }
+
+    @Test
+    fun aCategoryWithoutRecommendationsSaysWhichCampaignItExpected() {
+        compose.setContent { DemoScreen(Shop(events)) }
+
+        compose.onNodeWithTag("category-Accessories").performClick()
+
+        compose.onNodeWithText("category page", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aVisitorCanBuyAProductAndTheEventsFollowTheScreenList() {
+        compose.setContent { DemoScreen(Shop(events, orderNumber = { "VM-1001" })) }
+
+        compose.onNodeWithTag("product-shirt-1").performClick()
+        // Below the product's image, which fills the first screen.
+        compose.onNodeWithText("Add to basket").performScrollTo().performClick()
+        compose.onNodeWithTag("tab-Basket").performClick()
+        compose.onNodeWithText("Total: $49.00").assertIsDisplayed()
+        compose.onNodeWithText("Checkout").performClick()
+        compose.onNodeWithText("Continue to payment").performClick()
+        compose.onNodeWithText("Place order").performClick()
+
+        compose.onNodeWithText("VM-1001", substring = true).assertIsDisplayed()
+        assertEquals(
+            listOf(
+                "PAGE_VIEW Home Page",
+                "INTERACTION impression inst-home",
+                "INTERACTION widget-view inst-home",
+                "INTERACTION click inst-home shirt-1",
+                "PRODUCT_VIEW shirt-1",
+                "INTERACTION impression inst-product",
+                "INTERACTION widget-view inst-product",
+                "BASKET_OPERATIONS add shirt-1x1",
+                "PAGE_VIEW Basket Page",
+                "CHECKOUT view-basket shirt-1x1 $49.00",
+                "CHECKOUT customer-info shirt-1x1 $49.00",
+                "CHECKOUT payment-info shirt-1x1 $49.00",
+                "CHECKOUT purchase shirt-1x1 $49.00 VM-1001"
+            ),
+            events.sent
+        )
+    }
+
+    @Test
+    fun aLineCanBeRemovedFromTheBasket() {
+        val shop = Shop(events)
+        shop.basket.add(shirt)
+        compose.setContent { DemoScreen(shop) }
+        compose.onNodeWithTag("tab-Basket").performClick()
+
+        compose.onNodeWithText("Remove").performClick()
+
+        compose.onNodeWithText("Your basket is empty.").assertIsDisplayed()
+        assertEquals("BASKET_OPERATIONS remove shirt-1x1", events.sent.last())
     }
 }
