@@ -2,7 +2,10 @@ package com.segmentify.demo
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -56,6 +59,8 @@ class DemoScreenTest {
         // The sheet opens half way, so its lower rows exist without being on
         // screen. The log belongs to the process: earlier tests added to it.
         compose.onNodeWithText("API key: ${DemoConfig.API_KEY}").assertExists()
+        // The calls are in a lazy list under the fold: a row exists once it is scrolled to.
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("Page view · Home Page"))
         compose.onAllNodesWithText("Page view · Home Page").onFirst().assertExists()
     }
 

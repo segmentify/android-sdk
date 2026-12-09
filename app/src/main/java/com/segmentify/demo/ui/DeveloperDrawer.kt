@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.segmentify.demo.DemoConfig
 import com.segmentify.demo.Sdk
@@ -26,7 +27,7 @@ import com.segmentify.demo.devtools.SdkCallState
 fun DeveloperDrawer() {
     val calls by Sdk.log.calls.collectAsState()
 
-    LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("developer-drawer")) {
         item {
             Text("Developer", style = MaterialTheme.typography.headlineSmall)
             Section("Ids")
