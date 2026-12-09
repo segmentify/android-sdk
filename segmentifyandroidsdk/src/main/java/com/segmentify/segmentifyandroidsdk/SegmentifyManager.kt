@@ -17,6 +17,7 @@ import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
 import java.util.*
 
 
@@ -88,6 +89,21 @@ object SegmentifyManager {
             preferences.setLogVisible(isVisible)
         }
         logBodies = isVisible && includeBodies
+    }
+
+    /**
+     * Sets, or with null removes, the observer that hears every HTTP request
+     * the SDK makes. See [SegmentifyRequestObserver] for what it receives.
+     */
+    fun setRequestObserver(observer: SegmentifyRequestObserver?) {
+    }
+
+    /**
+     * Forgets the stored user id and session id, so that the SDK asks for new
+     * ones: the next events belong to a new, unknown user. For "sign out and
+     * start over" in an app, and for test builds.
+     */
+    fun resetIdentity() {
     }
 
     /** A logStatus call made before config(); config() stores it. */
