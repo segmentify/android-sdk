@@ -29,6 +29,9 @@ class Shop(
 ) {
     val basket = Basket()
 
+    /** Rows already reported as seen since their page last answered. */
+    private val seen = HashSet<ProductRow>()
+
     /** A page was opened; [onRows] gets its recommendation rows. Every row that came back is reported as an impression. */
     fun openPage(category: String, subCategory: String? = null, onRows: (List<ProductRow>) -> Unit) {
         events.pageView(category, subCategory, reported(onRows))
@@ -36,13 +39,18 @@ class Shop(
 
     /** [onRows], after an impression for every row that can be reported. */
     private fun reported(onRows: (List<ProductRow>) -> Unit): (List<ProductRow>) -> Unit = { rows ->
+        // A page that answers again shows its rows anew.
+        seen.removeAll(rows.toSet())
         rows.filter { it.instanceId != null }.forEach { events.impression(it) }
         onRows(rows)
     }
 
-    /** A row came into view. */
+    /**
+     * A row came into view. Reported once per answer of its page: a row in a
+     * scrolling list comes into view again whenever it is scrolled back to.
+     */
     fun rowShown(row: ProductRow) {
-        if (row.instanceId != null) {
+        if (row.instanceId != null && seen.add(row)) {
             events.widgetView(row)
         }
     }
