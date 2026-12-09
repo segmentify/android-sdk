@@ -39,6 +39,7 @@ object ConnectionManager {
         OkHttpClient.Builder()
             // The SDK's headers first, so that the log shows the request as it is sent.
             .addInterceptor(Interceptor { chain -> withSdkHeaders(chain) })
+            .addInterceptor(RequestObserverInterceptor { SegmentifyManager.requestObserver })
             .addInterceptor(
                 SdkLogInterceptor(
                     isVisible = { SegmentifyManager.clientPreferences?.isLogVisible() == true },

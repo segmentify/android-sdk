@@ -109,6 +109,24 @@ if (BuildConfig.DEBUG) {
 
 
 
+### Seeing the SDK's requests
+
+For a request log in a test build, give the SDK an observer. It is called once for every HTTP request the SDK makes, after the request has ended, on a background thread. An event that is sent again after a failure is reported for every attempt.
+
+```kotlin
+SegmentifyManager.setRequestObserver { record ->
+    Log.d("Segmentify", "${record.method} ${record.url} -> ${record.httpStatus ?: record.error}")
+}
+```
+
+A record holds the method, the URL, the request body, the HTTP status, the response body (up to 1 MB), the error when no answer arrived, and the duration. It holds them as they are, including the user's e-mail, phone and ids and the api key in the URL: do not ship an observer that stores or uploads it. `setRequestObserver(null)` removes the observer.
+
+### Starting over as a new user
+
+`SegmentifyManager.resetIdentity()` forgets the stored user id and session id; the SDK asks for new ones and the next events belong to a new, unknown user. It also forgets the banners the user clicked, the push campaign that brought them in and the profile last sent with `identityUser`.
+
+Models take the current ids when they are created, so create the models for the next events after the reset.
+
 ## License
 
 Segmentify Android SDK is available under the BSD-2 license.

@@ -60,6 +60,13 @@ class ClientPreferences(context: Context) : PreferencesManager(context) {
         putString(API_URL, apiUrl)
     }
 
+    /** Removes everything that says who the user is; see SegmentifyManager.resetIdentity. */
+    fun clearIdentity() {
+        for (key in listOf(USER_ID, SESSION_ID, SAVED_DATE_FOR_SESSION_MILLIS, PUSH_CAMPAIGN_ID, PUSH_CAMPAIGN_PRODUCT_ID)) {
+            clearKey(key)
+        }
+    }
+
     fun getUserId(): String {
         return getString(USER_ID, "") ?: ""
     }
