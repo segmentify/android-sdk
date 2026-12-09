@@ -490,4 +490,66 @@ class FirstLaunchWiringTest {
         await("the interaction and its retry: $events") { pushRequests().size == 2 }
         assertEquals(listOf("push-1", "push-1"), pushRequests().map { it.get("instanceId").asString })
     }
+
+    // A clicked notification: three things happen, none of which had a test.
+
+    private fun clicked(instanceId: String?): NotificationModel {
+        val notification = NotificationModel()
+        notification.type = NotificationType.CLICK
+        notification.instanceId = instanceId
+        notification.deviceToken = "device-token"
+        return notification
+    }
+
+    /** What arrived for the campaign [instanceId]: the server and its list are shared by every test here. */
+    private fun requestsFor(instanceId: String) = events.filter { it.get("instanceId")?.asString == instanceId }
+
+    private fun awaitPushAndClick(instanceId: String) {
+        await("the push interaction and the click event of $instanceId: $events") { requestsFor(instanceId).size == 2 }
+    }
+
+    @Test
+    fun aClickedNotificationIsReportedToPushAndCountedAsAClickOnItsCampaign() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+
+        SegmentifyManager.sendNotificationInteraction(clicked("push-9"))
+
+        awaitPushAndClick("push-9")
+        val push = requestsFor("push-9").single { it.has("deviceToken") }
+        assertEquals("CLICK", push.get("type").asString)
+        val click = requestsFor("push-9").single { it.get("name")?.asString == "INTERACTION" }
+        assertEquals("click", click.get("type").asString)
+        assertEquals("push-9", click.get("interactionId").asString)
+    }
+
+    @Test
+    fun aClickedNotificationIsRememberedAsTheCampaignThatBroughtTheUserIn() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+
+        SegmentifyManager.sendNotificationInteraction(clicked("push-10"))
+
+        // Where the app reads it for its campaign links.
+        assertEquals("push-10", SegmentifyManager.getTrackingParameters().utm_campaign)
+        // So that nothing of this test arrives during the next one.
+        awaitPushAndClick("push-10")
+    }
+
+    @Test
+    fun aClickedNotificationWithoutItsCampaignSendsNothing() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+        val before = events.size
+        val page = PageModel()
+        page.category = "After The Click"
+
+        SegmentifyManager.sendNotificationInteraction(clicked(null))
+        // Requests are sent in order, so once this one arrived the click's would have too.
+        SegmentifyManager.sendPageView(page, callback)
+
+        await("the page view: $events") { events.any { it.get("category")?.asString == "After The Click" } }
+        val arrived = events.drop(before)
+        assertTrue(arrived.toString(), arrived.none { it.has("deviceToken") || it.get("name")?.asString == "INTERACTION" })
+    }
 }
