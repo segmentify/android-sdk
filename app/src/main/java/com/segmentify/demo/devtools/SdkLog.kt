@@ -26,8 +26,8 @@ data class SdkCall(
 /**
  * What the developer drawer shows: the SDK calls this app made, newest first.
  *
- * It records calls and their callbacks, not HTTP requests: the SDK has no
- * hook that lets an app see its requests, retries or response bodies.
+ * It records calls and their callbacks. The HTTP requests behind them,
+ * with retries and bodies, are in [RequestLog].
  */
 class SdkLog(private val capacity: Int = 200, private val now: () -> Long = System::currentTimeMillis) {
     private val state = MutableStateFlow<List<SdkCall>>(emptyList())
