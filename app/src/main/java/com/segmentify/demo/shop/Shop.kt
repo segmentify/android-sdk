@@ -3,11 +3,13 @@ package com.segmentify.demo.shop
 /**
  * What the shop tells Segmentify, by the events' shared names. The app's
  * implementation calls the SDK; tests use one that writes the calls down.
+ *
+ * There is no impression here: the SDK reports one itself for every
+ * recommendation it hands over.
  */
 interface ShopEvents {
     fun pageView(category: String, subCategory: String?, onRows: (List<ProductRow>) -> Unit)
     fun productView(product: Product, onRows: (List<ProductRow>) -> Unit)
-    fun impression(row: ProductRow)
     fun widgetView(row: ProductRow)
     fun click(row: ProductRow, product: Product)
     fun basketAdd(product: Product, quantity: Int)
@@ -32,16 +34,14 @@ class Shop(
     /** Rows already reported as seen since their page last answered. */
     private val seen = HashSet<ProductRow>()
 
-    /** A page was opened; [onRows] gets its recommendation rows. Every row that came back is reported as an impression. */
+    /** A page was opened; [onRows] gets its recommendation rows. */
     fun openPage(category: String, subCategory: String? = null, onRows: (List<ProductRow>) -> Unit) {
-        events.pageView(category, subCategory, reported(onRows))
+        events.pageView(category, subCategory, fresh(onRows))
     }
 
-    /** [onRows], after an impression for every row that can be reported. */
-    private fun reported(onRows: (List<ProductRow>) -> Unit): (List<ProductRow>) -> Unit = { rows ->
-        // A page that answers again shows its rows anew.
+    /** [onRows], for rows that count as not seen yet: a page that answers again shows its rows anew. */
+    private fun fresh(onRows: (List<ProductRow>) -> Unit): (List<ProductRow>) -> Unit = { rows ->
         seen.removeAll(rows.toSet())
-        rows.filter { it.instanceId != null }.forEach { events.impression(it) }
         onRows(rows)
     }
 
@@ -60,7 +60,7 @@ class Shop(
         if (from?.instanceId != null) {
             events.click(from, product)
         }
-        events.productView(product, reported(onRows))
+        events.productView(product, fresh(onRows))
     }
 
     fun addToBasket(product: Product) {
@@ -105,7 +105,7 @@ class Shop(
             return null
         }
         val orderNo = orderNumber()
-        events.purchase(lines, basket.total, orderNo, reported(onRows))
+        events.purchase(lines, basket.total, orderNo, fresh(onRows))
         basket.clear()
         return orderNo
     }

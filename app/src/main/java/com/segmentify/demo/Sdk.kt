@@ -107,10 +107,6 @@ object Sdk : ShopEvents {
 
     // Events without an answer: the SDK reports nothing back for them.
 
-    override fun impression(row: ProductRow) = interaction("Impression", row, row.actionId) { instance, id ->
-        SegmentifyManager.sendImpression(instance, id)
-    }
-
     override fun widgetView(row: ProductRow) = interaction("Widget view", row, row.actionId) { instance, id ->
         SegmentifyManager.sendWidgetView(instance, id)
     }
@@ -120,9 +116,9 @@ object Sdk : ShopEvents {
     }
 
     /**
-     * An interaction with the campaign of [row]. Impressions and widget views
-     * name the campaign's action, a click names the product; a row that lacks
-     * what the event needs is not reported.
+     * An interaction with the campaign of [row]. A widget view names the
+     * campaign's action, as the impression the SDK sends by itself does; a
+     * click names the product. A row without its campaign is not reported.
      */
     private fun interaction(name: String, row: ProductRow, interactionId: String?, send: (instanceId: String, interactionId: String) -> Unit) {
         val instanceId = row.instanceId ?: return

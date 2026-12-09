@@ -26,10 +26,6 @@ class FakeShopEvents(private val rowsFor: (page: String) -> List<ProductRow> = {
         onRows(rowsFor("Product Page"))
     }
 
-    override fun impression(row: ProductRow) {
-        sent += "INTERACTION impression ${row.instanceId}"
-    }
-
     override fun widgetView(row: ProductRow) {
         sent += "INTERACTION widget-view ${row.instanceId}"
     }
