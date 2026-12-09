@@ -40,6 +40,43 @@ class RequestObserverInterceptorTest {
 
     private val offline = Interceptor { throw IOException("no route to host") }
 
+    /**
+     * Found through a test that failed one run in three: the SDK's first key
+     * request is often on its way when the app sets its observer.
+     */
+    @Test
+    fun anObserverSetWhileARequestIsOnItsWayHearsIt() {
+        var current: SegmentifyRequestObserver? = null
+        val client = OkHttpClient.Builder()
+            .addInterceptor(RequestObserverInterceptor { current })
+            .addInterceptor(Interceptor {
+                // The app sets its observer while the request is out.
+                current = SegmentifyRequestObserver { record -> records.add(record) }
+                throw IOException("no route to host")
+            })
+            .build()
+
+        assertThrows(IOException::class.java) { client.newCall(event).execute() }
+
+        assertEquals(1, records.size)
+    }
+
+    @Test
+    fun anObserverRemovedWhileARequestIsOnItsWayHearsNothing() {
+        var current: SegmentifyRequestObserver? = SegmentifyRequestObserver { record -> records.add(record) }
+        val client = OkHttpClient.Builder()
+            .addInterceptor(RequestObserverInterceptor { current })
+            .addInterceptor(Interceptor {
+                current = null
+                throw IOException("no route to host")
+            })
+            .build()
+
+        assertThrows(IOException::class.java) { client.newCall(event).execute() }
+
+        assertTrue(records.isEmpty())
+    }
+
     @Test
     fun aRequestThatGotNoAnswerIsReportedWithItsError() {
         val client = client(SegmentifyRequestObserver { records.add(it) }, offline)
