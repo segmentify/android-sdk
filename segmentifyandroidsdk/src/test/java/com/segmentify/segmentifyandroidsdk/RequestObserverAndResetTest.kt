@@ -184,16 +184,20 @@ class RequestObserverAndResetTest {
 
     @Test
     fun theKeyRequestIsReportedToo() {
-        // The SDK is one object for the whole test run, so whether config()
-        // asked for ids depends on the tests before this one. A reset makes it
-        // ask now; a key request that is already on its way is reported too.
-        SegmentifyManager.resetIdentity()
+        // The SDK is one object for the whole test run. A key request that an
+        // earlier test started can end before this test's observer is set and
+        // hand over its ids only now, on the main looper; config() and a reset
+        // then start no request of their own. So: wait until the SDK has ids,
+        // then make it ask for new ones.
+        sendPageView("Before New Keys")
+        await("the first page view") { loaded == 1 }
 
+        SegmentifyManager.resetIdentity()
         sendPageView("After New Keys")
 
-        await("the page view callback") { loaded == 1 }
+        await("the second page view") { loaded == 2 }
         await("the key request's record") { records.any { it.url.contains("/get/key") } }
-        val record = records.first { it.url.contains("/get/key") }
+        val record = records.last { it.url.contains("/get/key") }
         assertEquals("GET", record.method)
         assertNull(record.requestBody)
         assertEquals(200, record.httpStatus)
