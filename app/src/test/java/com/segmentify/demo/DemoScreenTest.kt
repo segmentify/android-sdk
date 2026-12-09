@@ -3,6 +3,8 @@ package com.segmentify.demo
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.segmentify.demo.ui.DemoScreen
@@ -51,8 +53,10 @@ class DemoScreenTest {
 
         compose.onNodeWithText("Developer").performClick()
 
-        compose.onNodeWithText("API key: ${DemoConfig.API_KEY}").assertIsDisplayed()
-        compose.onNodeWithText("Page view · Home Page").assertIsDisplayed()
+        // The sheet opens half way, so its lower rows exist without being on
+        // screen. The log belongs to the process: earlier tests added to it.
+        compose.onNodeWithText("API key: ${DemoConfig.API_KEY}").assertExists()
+        compose.onAllNodesWithText("Page view · Home Page").onFirst().assertExists()
     }
 
     @Test
