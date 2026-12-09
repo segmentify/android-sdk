@@ -17,6 +17,7 @@ import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
 import java.util.*
 
 
@@ -88,6 +89,40 @@ object SegmentifyManager {
             preferences.setLogVisible(isVisible)
         }
         logBodies = isVisible && includeBodies
+    }
+
+    /**
+     * Sets, or with null removes, the observer that hears every HTTP request
+     * the SDK makes. See [SegmentifyRequestObserver] for what it receives.
+     */
+    fun setRequestObserver(observer: SegmentifyRequestObserver?) {
+        requestObserver = observer
+    }
+
+    @Volatile
+    internal var requestObserver: SegmentifyRequestObserver? = null
+
+    /**
+     * Forgets the stored user id and session id, so that the SDK asks for new
+     * ones: the next events belong to a new, unknown user. For "sign out and
+     * start over" in an app, and for test builds.
+     *
+     * Also forgotten: the banners the user clicked, the push campaign that
+     * brought them in, and the profile last sent with identityUser.
+     *
+     * A model takes the current ids when it is created, and ids on a model
+     * are never replaced. A model created before the reset still belongs to
+     * the old user: create models after it. A key request that is on its way
+     * when this is called can still store the ids it brings.
+     *
+     * Does nothing before config().
+     */
+    fun resetIdentity() {
+        synchronized(clickedBannersLock) { clicked = LinkedList() }
+        val preferences = clientPreferences ?: return
+        preferences.clearIdentity()
+        CdpUserProfileStore.default.reset()
+        KeyController.pendingEvents.ensureIds()
     }
 
     /** A logStatus call made before config(); config() stores it. */

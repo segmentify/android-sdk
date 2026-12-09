@@ -51,6 +51,14 @@ class CdpUserProfileStore(private val storage: ProfileSnapshotStorage) {
         storage.write(canonical)
     }
 
+    /** Forgets what was sent: the next identify is sent whatever it holds. */
+    @Synchronized
+    fun reset() {
+        lastSent = null
+        inFlight = null
+        storage.clear()
+    }
+
     @Synchronized
     fun clearInFlightIdentify(payload: CdpEventsPayload) {
         if (inFlight == canonicalize(payload)) {
