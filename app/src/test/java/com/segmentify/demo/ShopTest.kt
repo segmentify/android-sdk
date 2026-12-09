@@ -83,6 +83,31 @@ class ShopTest {
         assertTrue(quiet.sent.toString(), quiet.sent.none { it.startsWith("INTERACTION") })
     }
 
+    // Found in review: a row in a scrolling list enters the screen every time it is scrolled back to.
+
+    @Test
+    fun aRowThatScrollsAwayAndBackIsReportedAsSeenOnce() {
+        var home = emptyList<ProductRow>()
+        shop.openPage("Home Page") { home = it }
+
+        shop.rowShown(home[0])
+        shop.rowShown(home[0])
+
+        assertEquals(1, events.sent.count { it == "INTERACTION widget-view inst-home" })
+    }
+
+    @Test
+    fun aRowIsReportedAsSeenAgainWhenItsPageIsOpenedAgain() {
+        var home = emptyList<ProductRow>()
+        shop.openPage("Home Page") { home = it }
+        shop.rowShown(home[0])
+
+        shop.openPage("Home Page") { home = it }
+        shop.rowShown(home[0])
+
+        assertEquals(2, events.sent.count { it == "INTERACTION widget-view inst-home" })
+    }
+
     @Test
     fun removingALineReportsItsWholeQuantity() {
         shop.addToBasket(shirt)
