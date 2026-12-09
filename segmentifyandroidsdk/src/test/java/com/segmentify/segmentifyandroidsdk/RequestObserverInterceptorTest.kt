@@ -1,0 +1,75 @@
+package com.segmentify.segmentifyandroidsdk
+
+import com.segmentify.segmentifyandroidsdk.network.RequestObserverInterceptor
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestRecord
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+/**
+ * A request that gets no answer, seen by the observer. Driven through a
+ * client whose own interceptor fails the call: with a real server OkHttp
+ * retries a dropped connection by itself and the failure never surfaces.
+ */
+class RequestObserverInterceptorTest {
+
+    private val records = mutableListOf<SegmentifyRequestRecord>()
+
+    private fun client(observer: SegmentifyRequestObserver?, network: Interceptor): OkHttpClient {
+        return OkHttpClient.Builder()
+            .addInterceptor(RequestObserverInterceptor { observer })
+            .addInterceptor(network)
+            .build()
+    }
+
+    private val event: Request = Request.Builder()
+        .url("https://events.test/add/events/v1.json?apiKey=k")
+        .post("{\"name\":\"PAGE_VIEW\"}".toRequestBody("application/json".toMediaType()))
+        .build()
+
+    private val offline = Interceptor { throw IOException("no route to host") }
+
+    @Test
+    fun aRequestThatGotNoAnswerIsReportedWithItsError() {
+        val client = client(SegmentifyRequestObserver { records.add(it) }, offline)
+
+        assertThrows(IOException::class.java) { client.newCall(event).execute() }
+
+        val record = records.single()
+        assertEquals("POST", record.method)
+        assertEquals("{\"name\":\"PAGE_VIEW\"}", record.requestBody)
+        assertNull(record.httpStatus)
+        assertNull(record.responseBody)
+        assertNotNull(record.error)
+        assertTrue(record.error, record.error!!.contains("no route to host"))
+    }
+
+    @Test
+    fun theFailureReachesTheSdkEvenWhenTheObserverThrows() {
+        val client = client(SegmentifyRequestObserver { throw IllegalStateException("observer bug") }, offline)
+
+        val thrown = assertThrows(IOException::class.java) { client.newCall(event).execute() }
+
+        assertEquals("no route to host", thrown.message)
+    }
+
+    @Test
+    fun withoutAnObserverTheRequestPassesUntouched() {
+        val client = client(null, offline)
+
+        assertThrows(IOException::class.java) { client.newCall(event).execute() }
+
+        assertTrue(records.isEmpty())
+    }
+}

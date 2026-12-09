@@ -13,11 +13,9 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
-import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -64,7 +62,6 @@ class RequestObserverAndResetTest {
                     eventBodies.add(request.body.readUtf8())
                     return when (if (script.isEmpty()) "ok" else script.removeAt(0)) {
                         "500" -> MockResponse().setResponseCode(500).setBody("{\"error\":\"down\"}")
-                        "disconnect" -> MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
                         else -> MockResponse().setBody("{\"statusCode\":\"SUCCESS\",\"responses\":[[]]}")
                     }
                 }
@@ -99,8 +96,9 @@ class RequestObserverAndResetTest {
         script.clear()
         eventBodies.clear()
         val dataCenterUrl = server.url("/").toString().removeSuffix("/")
-        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
+        // Before config(): the key request that config() starts is observed too.
         SegmentifyManager.setRequestObserver(SegmentifyRequestObserver { records.add(it) })
+        SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
     }
 
     @After
@@ -165,21 +163,6 @@ class RequestObserverAndResetTest {
         await("three records") { events().size == 3 }
         assertEquals(listOf(500, 500, 200), events().map { it.httpStatus })
         assertTrue(events()[0].responseBody, events()[0].responseBody!!.contains("down"))
-    }
-
-    @Test
-    fun aRequestThatGotNoAnswerIsReportedWithItsError() {
-        script.add("disconnect")
-
-        sendPageView("Dropped Page")
-
-        await("the page view callback") { loaded == 1 }
-        await("two records") { events().size == 2 }
-        val dropped = events()[0]
-        assertNull(dropped.httpStatus)
-        assertNull(dropped.responseBody)
-        assertNotNull(dropped.error)
-        assertEquals("Dropped Page", JsonParser.parseString(dropped.requestBody).asJsonObject.get("category").asString)
     }
 
     @Test
