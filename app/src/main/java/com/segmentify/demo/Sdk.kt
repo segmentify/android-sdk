@@ -1,5 +1,9 @@
 package com.segmentify.demo
 
+import com.segmentify.demo.account.Account
+import com.segmentify.demo.account.AccountEvents
+import com.segmentify.demo.account.ConsentChannel
+import com.segmentify.demo.account.Profile
 import com.segmentify.demo.devtools.RequestLog
 import com.segmentify.demo.devtools.SdkLog
 import com.segmentify.demo.search.FacetedResults
@@ -18,12 +22,19 @@ import com.segmentify.demo.shop.formatPrice
 import com.segmentify.demo.shop.rows
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.BasketModel
+import com.segmentify.segmentifyandroidsdk.model.CdpEventsPayload
+import com.segmentify.segmentifyandroidsdk.model.Channel
 import com.segmentify.segmentifyandroidsdk.model.CheckoutModel
+import com.segmentify.segmentifyandroidsdk.model.Consent
 import com.segmentify.segmentifyandroidsdk.model.PageModel
 import com.segmentify.segmentifyandroidsdk.model.ProductModel
+import com.segmentify.segmentifyandroidsdk.model.Purpose
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.model.SearchPageModel
 import com.segmentify.segmentifyandroidsdk.model.SearchResponseModel
+import com.segmentify.segmentifyandroidsdk.model.SubscribeProperties
+import com.segmentify.segmentifyandroidsdk.model.UnsubscribePayload
+import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.model.faceted.Filter
 import com.segmentify.segmentifyandroidsdk.model.faceted.Ordering
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
@@ -39,7 +50,7 @@ import kotlinx.coroutines.flow.update
  * [log], so the developer drawer shows what a screen asked the SDK to do and
  * what came back.
  */
-object Sdk : ShopEvents, SearchEvents {
+object Sdk : ShopEvents, SearchEvents, AccountEvents {
     val log = SdkLog()
 
     /** The SDK's HTTP requests, once [observeRequests] has been called. */
@@ -51,6 +62,9 @@ object Sdk : ShopEvents, SearchEvents {
     /** The search the screens use: its events go to the SDK. */
     val search = Search(this)
 
+    /** The account the screens use: its events go to the SDK. */
+    val account = Account(this)
+
     val userId: String get() = SegmentifyManager.clientPreferences?.getUserId().orEmpty()
     val sessionId: String get() = SegmentifyManager.clientPreferences?.getSessionId().orEmpty()
 
@@ -59,10 +73,11 @@ object Sdk : ShopEvents, SearchEvents {
         SegmentifyManager.setRequestObserver { requests.add(it) }
     }
 
-    /** Makes the SDK forget its user and empties the basket and both logs: the app continues as a new visitor. */
+    /** Makes the SDK forget its user, signs the demo's user out without an event and empties the basket and both logs: the app continues as a new visitor. */
     fun startOver() {
         SegmentifyManager.resetIdentity()
         shop.basket.clear()
+        account.clear()
         log.clear()
         requests.clear()
         resets.update { it + 1 }
@@ -236,5 +251,87 @@ object Sdk : ShopEvents, SearchEvents {
         }
         model.quantity = quantity?.toDouble()
         return model
+    }
+
+    // The account flow. Customers use the user events or the CDP events; the demo sends both.
+    // None of these calls has a callback: the request log shows whether they arrived.
+    // The call log gets no e-mail or phone: it is shown without the switch that guards request bodies.
+
+    private fun Profile.asUser() = UserModel().also {
+        it.email = email
+        it.fullName = fullName.ifEmpty { null }
+        it.mobilePhone = phone.ifEmpty { null }
+    }
+
+    private fun Profile.asCdp() = CdpEventsPayload(email = email, fullName = fullName.ifEmpty { null }, phone = phone.ifEmpty { null })
+
+    override fun register(profile: Profile) {
+        log.sent("User register")
+        SegmentifyManager.sendUserRegister(profile.asUser())
+        log.sent("CDP register")
+        SegmentifyManager.registerUser(profile.asCdp())
+    }
+
+    override fun signIn(profile: Profile) {
+        log.sent("User login")
+        SegmentifyManager.sendUserLogin(profile.asUser())
+        log.sent("CDP login")
+        SegmentifyManager.loginUser(profile.asCdp())
+        // The SDK sends an identity only when it differs from the last one it sent.
+        log.sent("CDP identity")
+        SegmentifyManager.identityUser(profile.asCdp())
+    }
+
+    override fun update(profile: Profile) {
+        log.sent("User update")
+        SegmentifyManager.sendUserUpdate(profile.asUser())
+    }
+
+    override fun signOut(profile: Profile) {
+        log.sent("User logout")
+        SegmentifyManager.sendUserLogout(null, profile.email)
+        log.sent("CDP logout")
+        SegmentifyManager.logoutUser(profile.asCdp())
+    }
+
+    /** The demo's switches are about marketing messages. */
+    private val purpose = listOf(Purpose.MARKETING)
+
+    override fun subscribe(channel: ConsentChannel, profile: Profile) {
+        log.sent("CDP subscribe", channel.title)
+        SegmentifyManager.subscribeUser(
+            when (channel) {
+                ConsentChannel.EMAIL -> SubscribeProperties.Email(profile.email, purpose)
+                ConsentChannel.SMS -> SubscribeProperties.Sms(profile.phone, purpose)
+                ConsentChannel.WHATSAPP -> SubscribeProperties.Whatsapp(profile.phone, purpose)
+                ConsentChannel.CALL -> SubscribeProperties.Call(profile.phone, purpose)
+            }
+        )
+    }
+
+    override fun unsubscribe(channel: ConsentChannel, profile: Profile) {
+        log.sent("CDP unsubscribe", channel.title)
+        val payload = when (channel) {
+            ConsentChannel.EMAIL -> UnsubscribePayload(Channel.EMAIL, email = profile.email, purpose = purpose)
+            ConsentChannel.SMS -> UnsubscribePayload(Channel.SMS, phone = profile.phone, purpose = purpose)
+            ConsentChannel.WHATSAPP -> UnsubscribePayload(Channel.WHATSAPP, phone = profile.phone, purpose = purpose)
+            ConsentChannel.CALL -> UnsubscribePayload(Channel.CALL, phone = profile.phone, purpose = purpose)
+        }
+        SegmentifyManager.unsubscribeUser(payload)
+    }
+
+    override fun traits(profile: Profile, consents: Map<ConsentChannel, Boolean>) {
+        fun consent(channel: ConsentChannel) = consents[channel]?.let { if (it) Consent.SUBSCRIBED else Consent.UNSUBSCRIBED }
+        val set = consents.entries.joinToString { "${it.key.title} ${if (it.value) "on" else "off"}" }
+        log.sent("CDP user traits", set)
+        // A channel that was never set is left out here; the SDK sends it as NOT_SET.
+        SegmentifyManager.userTraits(
+            profile.asCdp().copy(
+                emailConsent = consent(ConsentChannel.EMAIL),
+                smsConsent = consent(ConsentChannel.SMS),
+                whatsappConsent = consent(ConsentChannel.WHATSAPP),
+                callConsent = consent(ConsentChannel.CALL)
+            )
+        )
     }
 }
