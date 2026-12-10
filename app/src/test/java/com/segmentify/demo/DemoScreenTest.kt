@@ -10,7 +10,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.segmentify.demo.search.Search
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.shop.Shop
 import com.segmentify.demo.ui.DemoScreen
@@ -50,9 +53,9 @@ class DemoScreenTest {
     fun aTabThatIsNotBuiltYetSaysWhenItArrives() {
         compose.setContent { DemoScreen() }
 
-        compose.onNodeWithText("Search").performClick()
+        compose.onNodeWithText("Account").performClick()
 
-        compose.onNodeWithText("step 3", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("step 4", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -216,5 +219,64 @@ class DemoScreenTest {
 
         compose.onNodeWithText("Your basket is empty.").assertIsDisplayed()
         assertEquals("BASKET_OPERATIONS remove shirt-1x1", events.sent.last())
+    }
+
+    // Step 3, search, with a search that answers from a list instead of the SDK.
+
+    private val searchEvents = FakeSearchEvents()
+
+    private fun openSearch() {
+        compose.setContent { DemoScreen(Shop(events), Search(searchEvents)) }
+        compose.onNodeWithTag("tab-Search").performClick()
+    }
+
+    @Test
+    fun theSearchTabShowsLastSearchesAndPopularProducts() {
+        openSearch()
+
+        compose.onNodeWithText("linen").assertIsDisplayed()
+        compose.onNodeWithTag("product-mug-1").assertExists()
+        assertEquals(listOf("SEARCH ''"), searchEvents.sent)
+    }
+
+    @Test
+    fun typingShowsResultsAndATappedResultOpensItsProduct() {
+        openSearch()
+
+        compose.onNodeWithTag("search-box").performTextInput("shirt")
+        compose.waitUntil(5_000) { searchEvents.sent.contains("SEARCH 'shirt'") }
+        compose.onNodeWithTag("product-shirt-1").performClick()
+
+        compose.onNodeWithText("Add to basket").assertExists()
+        assertEquals(
+            listOf("SEARCH ''", "SEARCH 'shirt'", "INTERACTION search inst-search shirt-1"),
+            searchEvents.sent
+        )
+        assertEquals("PRODUCT_VIEW shirt-1", events.sent.first { it.startsWith("PRODUCT_VIEW") })
+    }
+
+    @Test
+    fun aLastSearchCanBeForgotten() {
+        openSearch()
+
+        compose.onNodeWithTag("forget-linen").performClick()
+
+        compose.onNodeWithText("linen").assertDoesNotExist()
+        assertEquals("USER_OPERATIONS delete-last-search linen", searchEvents.sent.last())
+    }
+
+    @Test
+    fun aSubmittedQueryShowsItsResultsPageAndAFilterAsksAgain() {
+        openSearch()
+        compose.onNodeWithTag("search-box").performTextInput("shirt")
+
+        compose.onNodeWithTag("search-box").performImeAction()
+
+        compose.onNodeWithText("2 results for \"shirt\"").assertIsDisplayed()
+        compose.onNodeWithTag("facet-color-White").performClick()
+        assertEquals("SEARCH faceted 'shirt' SMART_SORTING [color=White]", searchEvents.sent.last())
+
+        compose.onNodeWithTag("sort-PRICE_ASC").performClick()
+        assertEquals("SEARCH faceted 'shirt' PRICE_ASC [color=White]", searchEvents.sent.last())
     }
 }
