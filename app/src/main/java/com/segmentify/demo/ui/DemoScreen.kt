@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.segmentify.demo.Sdk
 import com.segmentify.demo.shop.Product
 import com.segmentify.demo.shop.ProductRow
+import com.segmentify.demo.search.Search
 import com.segmentify.demo.shop.Shop
 
 /** The four tabs of the demo, in the order both platforms show them. */
@@ -66,7 +67,7 @@ private sealed interface Pushed {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DemoScreen(shop: Shop = Sdk.shop) {
+fun DemoScreen(shop: Shop = Sdk.shop, search: Search? = null) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     // Not saved across a configuration change: the screens hold products, which came from the network.
