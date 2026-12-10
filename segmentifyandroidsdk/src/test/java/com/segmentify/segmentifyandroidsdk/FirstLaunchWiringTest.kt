@@ -182,7 +182,10 @@ class FirstLaunchWiringTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(20)
         }
-        assertTrue("timed out waiting for $what; $state; the SDK's requests ended: $ended", condition())
+        // What the SDK logged as an error: an event it could not send after its ids arrived is only logged.
+        val logged = org.robolectric.shadows.ShadowLog.getLogs().filter { it.type == android.util.Log.ERROR }
+            .map { "${it.msg}${it.throwable?.let { cause -> " ($cause)" } ?: ""}" }
+        assertTrue("timed out waiting for $what; $state; the SDK's requests ended: $ended; the SDK logged as errors: $logged", condition())
     }
 
     /** Gives requests that should not happen a chance to arrive. */

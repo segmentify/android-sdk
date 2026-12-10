@@ -1,6 +1,7 @@
 package com.segmentify.minimumdependencies
 
 import android.os.Looper
+import android.util.Log
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
@@ -26,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -146,7 +148,9 @@ class MinimumDependenciesTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(20)
         }
-        return "the server received: $received; the SDK's requests ended: $ended"
+        // What the SDK logged as an error: an event it could not send after its ids arrived is only logged.
+        val logged = ShadowLog.getLogs().filter { it.type == Log.ERROR }.map { "${it.msg}${it.throwable?.let { cause -> " ($cause)" } ?: ""}" }
+        return "the server received: $received; the SDK's requests ended: $ended; the SDK logged as errors: $logged"
     }
 
     private fun sendPageView(category: String) {
