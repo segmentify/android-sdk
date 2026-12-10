@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit
  * must not notice.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(sdk = [34])
 class SdkIsolationTest {
     private val server = MockWebServer()
     private val events = CopyOnWriteArrayList<JsonObject>()
