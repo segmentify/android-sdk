@@ -10,7 +10,7 @@ data class InstantResults(
     val query: String,
     val products: List<Product>,
     val lastSearches: List<String>,
-    /** The search campaign; without it a tapped result cannot be reported. */
+    /** What a tapped result names when it is reported: "product" or "bs_product". */
     val instanceId: String?
 )
 
@@ -39,8 +39,22 @@ fun SearchResponseModel.toInstant(query: String): InstantResults = InstantResult
     query = query,
     products = products.orEmpty().mapNotNull { it.toProduct() },
     lastSearches = lastSearches.orEmpty().filter { it.isNotBlank() },
-    instanceId = campaign?.instanceId?.takeIf { it.isNotBlank() }
+    instanceId = clickInstance(campaign?.instanceId, query)
 )
+
+/**
+ * What a tapped result of an instant search names. The backend counts a
+ * search click for "product" (a result of a query) and "bs_product" (a
+ * product shown before any query), not for the search campaign's own id.
+ * The campaign in the answer says which of the two it was; without one the
+ * query does.
+ */
+private fun clickInstance(campaignId: String?, query: String): String = when {
+    campaignId == "BEFORE_SEARCH" -> "bs_product"
+    campaignId == "SEARCH" -> "product"
+    query.isBlank() -> "bs_product"
+    else -> "product"
+}
 
 /** A facet without a name or without values cannot be shown, and neither can a value without a name. */
 fun SearchFacetedResponseModel.toFaceted(query: String): FacetedResults {
