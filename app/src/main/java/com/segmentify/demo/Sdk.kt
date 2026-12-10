@@ -180,7 +180,7 @@ object Sdk : ShopEvents, SearchEvents {
     override fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, trigger: String, onResults: (FacetedResults) -> Unit) {
         val page = SearchFacetedPageModel()
         page.query = query
-        // The backend's search Insights count new searches only; a filter or sorting change says so.
+        // Says what made the page ask: the backend leaves filter changes out of its search reports.
         page.trigger = trigger
         page.ordering = Ordering(sort.sdkName, 1)
         page.filters = filters.map { Filter(it.key, it.value) }

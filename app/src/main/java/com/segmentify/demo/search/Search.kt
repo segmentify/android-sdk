@@ -120,7 +120,7 @@ class Search(private val events: SearchEvents) {
 /**
  * The results page of one submitted query. It keeps the sorting and the
  * chosen filters; changing either asks again, and says that it is a change
- * and not a new search: the backend's search Insights count new searches only.
+ * and not a new search: the backend leaves filter changes out of its search reports.
  */
 class ResultsPage(private val events: SearchEvents, val query: String) {
     var sort: Sort = Sort.SMART
