@@ -119,7 +119,8 @@ class Search(private val events: SearchEvents) {
 
 /**
  * The results page of one submitted query. It keeps the sorting and the
- * chosen filters; changing either asks again.
+ * chosen filters; changing either asks again, and says that it is a change
+ * and not a new search: the backend's search Insights count new searches only.
  */
 class ResultsPage(private val events: SearchEvents, val query: String) {
     var sort: Sort = Sort.SMART
@@ -133,11 +134,11 @@ class ResultsPage(private val events: SearchEvents, val query: String) {
     fun load(onResults: (FacetedResults) -> Unit) = ask("keyword", onResults)
 
     private fun ask(trigger: String, onResults: (FacetedResults) -> Unit) =
-        events.facetedSearch(query, sort, filters, "keyword", onResults)
+        events.facetedSearch(query, sort, filters, trigger, onResults)
 
     fun sortBy(sort: Sort, onResults: (FacetedResults) -> Unit) {
         this.sort = sort
-        load(onResults)
+        ask("order", onResults)
     }
 
     /** Chooses [value] of [facet], or takes it back when it was chosen. */
@@ -145,6 +146,6 @@ class ResultsPage(private val events: SearchEvents, val query: String) {
         val values = chosen[facet].orEmpty()
         val changed = if (values.contains(value)) values - value else values + value
         if (changed.isEmpty()) chosen.remove(facet) else chosen[facet] = changed
-        load(onResults)
+        ask("filter", onResults)
     }
 }
