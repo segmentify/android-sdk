@@ -142,14 +142,35 @@ class SearchTest {
         val answer = SearchResponseModel()
         answer.products = arrayListOf(recommended("p1"), recommended(null))
         answer.lastSearches = listOf("linen")
-        answer.campaign = SearchCampaignModel().also { it.instanceId = "inst-search" }
+        answer.campaign = SearchCampaignModel().also { it.instanceId = "SEARCH" }
 
         val results = answer.toInstant("p")
 
         assertEquals("p", results.query)
         assertEquals(listOf("p1"), results.products.map { it.id })
         assertEquals(listOf("linen"), results.lastSearches)
-        assertEquals("inst-search", results.instanceId)
+        assertEquals("product", results.instanceId)
+    }
+
+    /**
+     * What a tapped result has to name, from the backend's own rule: frodo
+     * counts a search click only for "product" (a result of a query) or
+     * "bs_product" (a product shown before any query), not for the search
+     * campaign's id (frodo SearchAnalyticsService.processInteraction).
+     */
+    @Test
+    fun aTappedResultNamesTheKindOfResultNotTheCampaign() {
+        fun answerOf(campaignId: String?) = SearchResponseModel().also { answer ->
+            answer.campaign = campaignId?.let { id -> SearchCampaignModel().also { it.instanceId = id } }
+        }
+
+        assertEquals("product", answerOf("SEARCH").toInstant("shirt").instanceId)
+        assertEquals("bs_product", answerOf("BEFORE_SEARCH").toInstant("").instanceId)
+        // A query shorter than the account's minimum is answered as "before search".
+        assertEquals("bs_product", answerOf("BEFORE_SEARCH").toInstant("sh").instanceId)
+        // Without a campaign in the answer, the query decides.
+        assertEquals("product", answerOf(null).toInstant("shirt").instanceId)
+        assertEquals("bs_product", answerOf(null).toInstant("").instanceId)
     }
 
     @Test
@@ -158,7 +179,6 @@ class SearchTest {
 
         assertTrue(results.products.isEmpty())
         assertTrue(results.lastSearches.isEmpty())
-        assertNull(results.instanceId)
     }
 
     @Test
