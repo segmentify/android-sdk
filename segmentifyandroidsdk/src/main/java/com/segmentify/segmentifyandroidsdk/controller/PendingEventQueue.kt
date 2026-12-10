@@ -117,6 +117,10 @@ internal class PendingEventQueue(
     internal val isRequesting: Boolean
         get() = synchronized(lock) { requesting }
 
+    /** How many events wait for ids. Read by tests, for the message of a wait that timed out. */
+    internal val waitingCount: Int
+        get() = synchronized(lock) { pending.size }
+
     /**
      * Drops what is waiting without telling anyone. For tests, which share one
      * SDK and must not hand their waiting events to the next test.

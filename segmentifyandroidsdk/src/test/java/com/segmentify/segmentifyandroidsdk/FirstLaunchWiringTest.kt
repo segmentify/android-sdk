@@ -156,7 +156,14 @@ class FirstLaunchWiringTest {
             Thread.sleep(20)
         }
         // What arrived instead says why: a failed key request gives the waiting event up with an error.
-        assertTrue("timed out waiting for $what; loaded: $loaded, errors: ${errors.map { it.message }}, key requests: $keyRequests, events: $events", condition())
+        // The queue's own state tells a key answer that never came back from one that came and sent nothing.
+        val queue = com.segmentify.segmentifyandroidsdk.controller.KeyController.pendingEvents
+        assertTrue(
+            "timed out waiting for $what; loaded: $loaded, errors: ${errors.map { it.message }}, key requests: $keyRequests, " +
+                "id request running: ${queue.isRequesting}, events waiting for ids: ${queue.waitingCount}, " +
+                "stored user id: ${SegmentifyManager.clientPreferences?.getUserId()}, events: $events",
+            condition()
+        )
     }
 
     /** Gives requests that should not happen a chance to arrive. */
