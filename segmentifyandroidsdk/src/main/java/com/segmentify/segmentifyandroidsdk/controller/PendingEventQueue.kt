@@ -113,6 +113,18 @@ internal class PendingEventQueue(
         }
     }
 
+    /** Whether an id request is running. Read by tests that must not leave one behind. */
+    internal val isRequesting: Boolean
+        get() = synchronized(lock) { requesting }
+
+    /**
+     * Drops what is waiting without telling anyone. For tests, which share one
+     * SDK and must not hand their waiting events to the next test.
+     */
+    internal fun forgetWaiting() {
+        synchronized(lock) { pending.clear() }
+    }
+
     /** Runs host code; whatever it throws must not reach an unrelated caller. */
     private fun tellDropped(waiting: Waiting, cause: Throwable?) {
         try {

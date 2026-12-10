@@ -27,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,6 +51,10 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FirstLaunchWiringTest {
+    /** Nothing of the test before reaches this one, and nothing of this one the next. */
+    @get:Rule
+    val isolation = SdkIsolation()
+
 
     companion object {
         private val server = MockWebServer()
@@ -150,7 +155,8 @@ class FirstLaunchWiringTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(20)
         }
-        assertTrue("timed out waiting for $what", condition())
+        // What arrived instead says why: a failed key request gives the waiting event up with an error.
+        assertTrue("timed out waiting for $what; loaded: $loaded, errors: ${errors.map { it.message }}, key requests: $keyRequests, events: $events", condition())
     }
 
     /** Gives requests that should not happen a chance to arrive. */
