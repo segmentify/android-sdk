@@ -2,6 +2,8 @@ package com.segmentify.demo
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.segmentify.demo.account.Account
 import com.segmentify.demo.search.Search
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.shop.Shop
@@ -50,12 +53,58 @@ class DemoScreenTest {
     }
 
     @Test
-    fun aTabThatIsNotBuiltYetSaysWhenItArrives() {
-        compose.setContent { DemoScreen() }
+    fun registeringOnTheAccountTabSignsInAndSigningOutBringsTheFormBack() {
+        val events = FakeAccountEvents()
+        compose.setContent { DemoScreen(account = Account(events)) }
+        compose.onNodeWithTag("tab-Account").performClick()
 
-        compose.onNodeWithText("Account").performClick()
+        compose.onNodeWithTag("account-email").performTextInput("ada@example.com")
+        compose.onNodeWithTag("account-name").performTextInput("Ada")
+        compose.onNodeWithText("Register").performScrollTo().performClick()
 
-        compose.onNodeWithText("step 4", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("account-signed-in").assertIsDisplayed()
+        compose.onNodeWithText("Sign out").performScrollTo().performClick()
+        compose.onNodeWithText("Register").assertExists()
+        assertEquals(
+            listOf(
+                "USER_OPERATIONS signup ada@example.com | Ada",
+                "USER_REGISTER ada@example.com | Ada",
+                "USER_OPERATIONS signout ada@example.com | Ada",
+                "USER_LOGOUT ada@example.com | Ada"
+            ),
+            events.sent
+        )
+    }
+
+    @Test
+    fun anAddressThatIsNotOneIsRefusedOnTheScreen() {
+        val events = FakeAccountEvents()
+        compose.setContent { DemoScreen(account = Account(events)) }
+        compose.onNodeWithTag("tab-Account").performClick()
+
+        compose.onNodeWithTag("account-email").performTextInput("ada")
+        compose.onNodeWithText("Sign in").performScrollTo().performClick()
+
+        compose.onNodeWithText("Enter an e-mail address.").assertExists()
+        assertEquals(emptyList<String>(), events.sent)
+    }
+
+    @Test
+    fun theConsentScreenSubscribesByEmailAndKeepsPhoneChannelsOffWithoutAPhone() {
+        val events = FakeAccountEvents()
+        val account = Account(events)
+        account.signIn("ada@example.com")
+        events.sent.clear()
+        compose.setContent { DemoScreen(account = account) }
+        compose.onNodeWithTag("tab-Account").performClick()
+        compose.onNodeWithText("Consent and subscriptions").performScrollTo().performClick()
+
+        compose.onNodeWithTag("consent-EMAIL").performClick()
+        compose.onNodeWithTag("consent-SMS").assertIsNotEnabled()
+        compose.onNodeWithTag("consent-SMS").performClick()
+
+        compose.onNodeWithTag("consent-EMAIL").assertIsOn()
+        assertEquals(listOf("USER_SUBSCRIBE EMAIL ada@example.com", "USER_TRAITS EMAIL=on"), events.sent)
     }
 
     @Test

@@ -20,11 +20,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import com.segmentify.demo.Sdk
+import com.segmentify.demo.account.Account
 import com.segmentify.demo.shop.Product
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.search.Search
@@ -54,6 +53,10 @@ private sealed interface Pushed {
         override val title get() = "Search"
     }
 
+    data object Consent : Pushed {
+        override val title get() = "Consent"
+    }
+
     data object Checkout : Pushed {
         override val title get() = "Checkout"
     }
@@ -67,11 +70,11 @@ private sealed interface Pushed {
  * The app: four tabs, and the screens a tab opens on top of itself. The tab
  * bar stays visible; choosing a tab closes what was opened.
  *
- * [shop] and [search] are the SDK-backed ones unless a test brings its own.
+ * [shop], [search] and [account] are the SDK-backed ones unless a test brings its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search) {
+fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Account = Sdk.account) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     // Not saved across a configuration change: the screens hold products, which came from the network.
@@ -119,6 +122,7 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search) {
                     is Pushed.Category -> CategoryScreen(shop, top.name, openProduct)
                     is Pushed.ProductDetail -> ProductScreen(shop, top.product, top.from, openProduct)
                     is Pushed.SearchResults -> SearchResultsScreen(search, top.query) { openProduct(it, null) }
+                    Pushed.Consent -> ConsentScreen(account)
                     Pushed.Checkout -> CheckoutScreen(
                         shop,
                         onPlaced = { pushed = listOf(Pushed.OrderPlaced(it)) },
@@ -143,7 +147,7 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search) {
                             },
                             onProduct = openProduct
                         )
-                        DemoTab.ACCOUNT -> ComingScreen("Account", "Sign in, consent and push arrive in step 4.")
+                        DemoTab.ACCOUNT -> AccountScreen(account, onConsent = { pushed = pushed + Pushed.Consent })
                     }
                 }
             }
@@ -153,13 +157,5 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search) {
                 DeveloperDrawer()
             }
         }
-    }
-}
-
-/** A tab whose screens are built in a later step of SFY-28799. */
-@Composable
-private fun ComingScreen(title: String, what: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text("$title\n\n$what")
     }
 }
