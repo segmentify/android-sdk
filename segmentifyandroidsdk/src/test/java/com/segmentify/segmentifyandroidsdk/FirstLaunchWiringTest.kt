@@ -26,6 +26,7 @@ import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -189,12 +190,11 @@ class FirstLaunchWiringTest {
         val looper = shadowOf(Looper.getMainLooper())
         val waiting = "main looper idle: ${looper.isIdle}, clock: ${android.os.SystemClock.uptimeMillis()} ms, " +
             "next task at: ${looper.nextScheduledTaskTime.toMillis()} ms, last task at: ${looper.lastScheduledTaskTime.toMillis()} ms"
-        val failed = !condition()
         looper.runToEndOfTasks()
-        assertTrue(
+        // The wait has failed. What was gathered for the message let more arrive; that must not turn it into a pass.
+        fail(
             "timed out waiting for $what; $state; the SDK's requests ended: $ended; the SDK logged as errors: $logged; $waiting; " +
-                "after running the tasks scheduled for later the condition holds: ${condition()}",
-            !failed
+                "after running the tasks scheduled for later the condition holds: ${condition()}"
         )
     }
 

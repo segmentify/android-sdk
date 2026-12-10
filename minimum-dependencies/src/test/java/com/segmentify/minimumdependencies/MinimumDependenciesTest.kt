@@ -20,6 +20,7 @@ import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
@@ -134,7 +135,9 @@ class MinimumDependenciesTest {
         if (condition()) {
             return
         }
-        assertTrue("timed out waiting for $what; errors: ${errors.map { it.message }}; ${howRequestsEnded()}", condition())
+        // The wait has failed. What is gathered for the message lets more arrive; that must not turn it into a pass.
+        val errorsSoFar = errors.map { it.message }
+        fail("timed out waiting for $what; errors: $errorsSoFar; ${howRequestsEnded()}")
     }
 
     /**
