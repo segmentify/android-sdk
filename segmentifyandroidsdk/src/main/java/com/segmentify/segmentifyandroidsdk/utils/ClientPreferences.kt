@@ -99,6 +99,21 @@ class ClientPreferences(context: Context) : PreferencesManager(context) {
         putLong(SAVED_DATE_FOR_SESSION_MILLIS, date)
     }
 
+    /**
+     * Stores a new session, and with [userId] a new user, together with the
+     * moment the session ends. One write: a reader on another thread sees
+     * either none of it or all of it, never a session id without its end,
+     * which [com.segmentify.segmentifyandroidsdk.controller.SessionWindow]
+     * would take for an expired session and erase.
+     */
+    fun startSession(userId: String?, sessionId: String, until: Long) {
+        val editor = targetPreferences.edit()
+        if (userId != null) {
+            editor.putString(USER_ID, userId)
+        }
+        editor.putString(SESSION_ID, sessionId).putLong(SAVED_DATE_FOR_SESSION_MILLIS, until).apply()
+    }
+
     /** Moves the end of the session; written on every event, so not on the calling thread. */
     fun extendSessionUntil(date: Long) {
         putLongInBackground(SAVED_DATE_FOR_SESSION_MILLIS, date)

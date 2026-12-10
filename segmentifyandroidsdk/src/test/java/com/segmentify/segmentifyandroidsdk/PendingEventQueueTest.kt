@@ -215,6 +215,31 @@ class PendingEventQueueTest {
         assertEquals(listOf("pageView"), dropped)
     }
 
+    @Test
+    fun idsReportedAvailableButMissingGiveUpEventsThatHaveSomeoneToTell() {
+        val queue = queue()
+        val reasons = mutableListOf<Throwable?>()
+
+        queue.submit(event("pageView"), onDropped = { reasons.add(it) })
+        // The key request answered, but the ids are not there: something erased them in between.
+        queue.onIdsAvailable()
+
+        assertEquals("the waiting event was left without an answer", 1, reasons.size)
+        assertTrue("${reasons.single()}", reasons.single()?.message.orEmpty().contains("gone again"))
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun idsReportedAvailableButMissingAreAskedForAgainByTheNextEvent() {
+        val queue = queue()
+
+        queue.submit(event("pageView"))
+        queue.onIdsAvailable()
+        queue.submit(event("basket"))
+
+        assertEquals(2, idRequests)
+    }
+
     // Code review follow-ups on SFY-28788.
 
     @Test

@@ -30,7 +30,12 @@ internal object SessionWindow {
         return sessionId
     }
 
-    /** Starts the window again from now: called for every event sent and every new session. */
+    /** Stores the ids a key request brought and starts their window, in one write. */
+    fun start(preferences: ClientPreferences, userId: String?, sessionId: String) {
+        preferences.startSession(userId, sessionId, clock() + preferences.getSessionKeepSeconds() * 1000L)
+    }
+
+    /** Starts the window again from now: called for every event sent. */
     fun extend(preferences: ClientPreferences) {
         preferences.extendSessionUntil(clock() + preferences.getSessionKeepSeconds() * 1000L)
     }
