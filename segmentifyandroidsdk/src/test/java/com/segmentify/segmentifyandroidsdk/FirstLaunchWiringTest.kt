@@ -26,6 +26,7 @@ import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -182,7 +183,19 @@ class FirstLaunchWiringTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(20)
         }
-        assertTrue("timed out waiting for $what; $state; the SDK's requests ended: $ended", condition())
+        // What the SDK logged as an error: an event it could not send after its ids arrived is only logged.
+        val logged = org.robolectric.shadows.ShadowLog.getLogs().filter { it.type == android.util.Log.ERROR }
+            .map { "${it.msg}${it.throwable?.let { cause -> " ($cause)" } ?: ""}" }
+        // Whether an answer is waiting on the main looper for a later time than the simulated clock shows, which idle() does not run.
+        val looper = shadowOf(Looper.getMainLooper())
+        val waiting = "main looper idle: ${looper.isIdle}, clock: ${android.os.SystemClock.uptimeMillis()} ms, " +
+            "next task at: ${looper.nextScheduledTaskTime.toMillis()} ms, last task at: ${looper.lastScheduledTaskTime.toMillis()} ms"
+        looper.runToEndOfTasks()
+        // The wait has failed. What was gathered for the message let more arrive; that must not turn it into a pass.
+        fail(
+            "timed out waiting for $what; $state; the SDK's requests ended: $ended; the SDK logged as errors: $logged; $waiting; " +
+                "after running the tasks scheduled for later the condition holds: ${condition()}"
+        )
     }
 
     /** Gives requests that should not happen a chance to arrive. */
