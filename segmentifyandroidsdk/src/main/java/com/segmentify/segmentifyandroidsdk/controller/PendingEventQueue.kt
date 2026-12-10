@@ -73,7 +73,14 @@ internal class PendingEventQueue(
         }
     }
 
-    /** The owner stored new ids: send everything that was waiting, in order. */
+    /**
+     * The owner stored new ids: send everything that was waiting, in order.
+     *
+     * When the ids are not there after all (something erased them in
+     * between), this ends like a failed request: the events whose caller can
+     * be told are given up, and the next event asks for the ids again.
+     * Without that they would wait with nobody left to ask.
+     */
     fun onIdsAvailable() {
         val current = ids()
         val ready: List<Waiting> = synchronized(lock) {

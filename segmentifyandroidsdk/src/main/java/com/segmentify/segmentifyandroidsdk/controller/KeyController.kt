@@ -51,6 +51,21 @@ internal object KeyController {
         }
     }
 
+    /**
+     * Stores what a key request brought and sends the events that waited
+     * for it. The preferences are read once: config() can replace them
+     * while the answer is handled, and the ids must not end up in two places.
+     */
+    private fun store(userId: String?, sessionId: String) {
+        val preferences = SegmentifyManager.clientPreferences
+        if (preferences == null) {
+            pendingEvents.onIdsFailed(SegmentifyException(ConnectionManager.NOT_CONFIGURED))
+            return
+        }
+        SessionWindow.start(preferences, userId, sessionId)
+        pendingEvents.onIdsAvailable()
+    }
+
     fun getSessionId() {
         ConnectionManager.getUserSessionFactory().getSession(1)
             .enqueue(object : NetworkCallback<ArrayList<String>>() {
@@ -60,9 +75,7 @@ internal object KeyController {
                         pendingEvents.onIdsFailed(SegmentifyException("The key response held no session id"))
                         return
                     }
-                    SegmentifyManager.clientPreferences?.setSessionId(sessionId)
-                    SegmentifyManager.clientPreferences?.let { SessionWindow.extend(it) }
-                    pendingEvents.onIdsAvailable()
+                    store(null, sessionId)
                 }
 
                 override fun onGiveUp(error: SegmentifyException) {
@@ -81,10 +94,7 @@ internal object KeyController {
                         pendingEvents.onIdsFailed(SegmentifyException("The key response held no user id and session id"))
                         return
                     }
-                    SegmentifyManager.clientPreferences?.setUserId(userId)
-                    SegmentifyManager.clientPreferences?.setSessionId(sessionId)
-                    SegmentifyManager.clientPreferences?.let { SessionWindow.extend(it) }
-                    pendingEvents.onIdsAvailable()
+                    store(userId, sessionId)
                 }
 
                 override fun onGiveUp(error: SegmentifyException) {
