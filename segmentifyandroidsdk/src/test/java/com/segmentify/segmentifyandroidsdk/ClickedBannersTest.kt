@@ -11,6 +11,7 @@ import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +26,10 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ClickedBannersTest {
+    /** Nothing of the test before reaches this one, and nothing of this one the next. */
+    @get:Rule
+    val isolation = SdkIsolation()
+
 
     private val ignore = object : SegmentifyCallback<ArrayList<RecommendationModel>> {
         override fun onDataLoaded(data: ArrayList<RecommendationModel>) {}

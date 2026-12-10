@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +33,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ConfigurationStateTest {
+    /** Nothing of the test before reaches this one, and nothing of this one the next. */
+    @get:Rule
+    val isolation = SdkIsolation()
+
 
     companion object {
         private val server = MockWebServer()
