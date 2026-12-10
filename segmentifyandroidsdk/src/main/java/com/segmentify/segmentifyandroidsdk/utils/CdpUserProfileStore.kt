@@ -12,7 +12,7 @@ import java.util.TreeMap
 /**
  * Android equivalent of the web SDK's secure-user-profile-store.ts.
  *
- * Deduplicates USER_IDENTITY events: an identify is only sent when the profile
+ * Deduplicates USER_IDENTIFY events: an identify is only sent when the profile
  * snapshot changed since the last successfully sent one. The last-sent snapshot
  * is persisted via [ProfileSnapshotStorage] and mirrored to an in-memory field.
  * Like the web SDK it compares sorted-key JSON, but it stores and compares a
