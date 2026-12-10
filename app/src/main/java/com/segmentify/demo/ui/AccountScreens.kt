@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,12 +35,15 @@ import com.segmentify.demo.account.Profile
 fun AccountScreen(account: Account, onConsent: () -> Unit) {
     val profile by account.profile.collectAsState()
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        val signedIn = profile
-        if (signedIn == null) {
-            SignedOut(account)
-        } else {
-            SignedIn(account, signedIn, onConsent)
+    val signedIn = profile
+    // Its own scroll position for each of the two states: signing in or out starts at the top.
+    key(signedIn != null) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            if (signedIn == null) {
+                SignedOut(account)
+            } else {
+                SignedIn(account, signedIn, onConsent)
+            }
         }
     }
 }
