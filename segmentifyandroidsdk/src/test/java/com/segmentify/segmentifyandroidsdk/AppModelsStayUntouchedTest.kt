@@ -197,7 +197,7 @@ class AppModelsStayUntouchedTest {
 
         assertEquals("SEARCH", body.text("name"))
         assertEquals("faceted", body.text("type"))
-        assertEquals("page", body.text("trigger"))
+        assertEquals("keyword", body.text("trigger"))
         assertEquals("shoes", body.text("query"))
     }
 
