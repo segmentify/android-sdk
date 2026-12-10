@@ -47,6 +47,15 @@ android {
     testOptions {
         unitTests {
             includeAndroidResources = true
+            all {
+                // As in the SDK module: Robolectric downloads its Android runtime
+                // on its own at test time, without retries, and failed runs on
+                // CI that way (9 and 10 December). Gradle resolves it instead
+                // and Robolectric reads it from disk.
+                dependsOn 'copyRobolectricRuntime'
+                systemProperty 'robolectric.offline', 'true'
+                systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('robolectric-runtime').get().asFile.absolutePath
+            }
         }
     }
 
@@ -58,6 +67,22 @@ android {
     kotlinOptions {
         jvmTarget = '11'
     }
+}
+
+// The Android runtimes the tests load: 14 for @Config(sdk = 34), and the
+// newest one Robolectric knows, which it uses to read resources. Each is
+// resolved in its own configuration; in a shared one Gradle would keep only
+// the newer version.
+def robolectricRuntimeVersions = ['14-robolectric-10818077-i7', '15-robolectric-12650502-i7']
+
+tasks.register('copyRobolectricRuntime', Copy) {
+    robolectricRuntimeVersions.each { version ->
+        def runtime = configurations.detachedConfiguration(
+                dependencies.create("org.robolectric:android-all-instrumented:${version}"))
+        runtime.transitive = false
+        from runtime
+    }
+    into layout.buildDirectory.dir('robolectric-runtime')
 }
 
 dependencies {
