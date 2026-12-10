@@ -15,6 +15,7 @@ import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyUserAgent
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -61,6 +62,9 @@ class FirstLaunchWiringTest {
         private val keyRequests = CopyOnWriteArrayList<String>()
         private val events = CopyOnWriteArrayList<JsonObject>()
         private val userAgents = CopyOnWriteArrayList<String?>()
+
+        /** How the SDK's requests ended, as it reports them; for the message of a wait that timed out. */
+        private val ended = CopyOnWriteArrayList<String>()
 
         /** Status the server answers events with. */
         @Volatile
@@ -134,10 +138,16 @@ class FirstLaunchWiringTest {
     @After
     fun restoreClock() {
         SessionWindow.clock = { System.currentTimeMillis() }
+        SegmentifyManager.setRequestObserver(null)
     }
 
     @Before
     fun reset() {
+        ended.clear()
+        SegmentifyManager.setRequestObserver(SegmentifyRequestObserver { record ->
+            val path = record.url.substringAfter("://").substringAfter('/').substringBefore('?')
+            ended.add("/$path: ${record.httpStatus ?: record.error} after ${record.durationMillis} ms")
+        })
         keyRequests.clear()
         events.clear()
         userAgents.clear()
@@ -155,15 +165,24 @@ class FirstLaunchWiringTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(20)
         }
+        if (condition()) {
+            return
+        }
         // What arrived instead says why: a failed key request gives the waiting event up with an error.
         // The queue's own state tells a key answer that never came back from one that came and sent nothing.
         val queue = com.segmentify.segmentifyandroidsdk.controller.KeyController.pendingEvents
-        assertTrue(
-            "timed out waiting for $what; loaded: $loaded, errors: ${errors.map { it.message }}, key requests: $keyRequests, " +
-                "id request running: ${queue.isRequesting}, events waiting for ids: ${queue.waitingCount}, " +
-                "stored user id: ${SegmentifyManager.clientPreferences?.getUserId()}, events: $events",
-            condition()
-        )
+        val state = "loaded: $loaded, errors: ${errors.map { it.message }}, key requests: $keyRequests, " +
+            "id request running: ${queue.isRequesting}, events waiting for ids: ${queue.waitingCount}, " +
+            "stored user id: ${SegmentifyManager.clientPreferences?.getUserId()}, events: $events"
+        // A request waits fifteen seconds for its answer, as long as this wait:
+        // one that got no answer is given a moment to be reported.
+        val reported = ended.size
+        val until = System.currentTimeMillis() + 3_000
+        while (ended.size == reported && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertTrue("timed out waiting for $what; $state; the SDK's requests ended: $ended", condition())
     }
 
     /** Gives requests that should not happen a chance to arrive. */
