@@ -255,6 +255,7 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents {
 
     // The account flow. Customers use the user events or the CDP events; the demo sends both.
     // None of these calls has a callback: the request log shows whether they arrived.
+    // The call log gets no e-mail or phone: it is shown without the switch that guards request bodies.
 
     private fun Profile.asUser() = UserModel().also {
         it.email = email
@@ -265,31 +266,31 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents {
     private fun Profile.asCdp() = CdpEventsPayload(email = email, fullName = fullName.ifEmpty { null }, phone = phone.ifEmpty { null })
 
     override fun register(profile: Profile) {
-        log.sent("User register", profile.email)
+        log.sent("User register")
         SegmentifyManager.sendUserRegister(profile.asUser())
-        log.sent("CDP register", profile.email)
+        log.sent("CDP register")
         SegmentifyManager.registerUser(profile.asCdp())
     }
 
     override fun signIn(profile: Profile) {
-        log.sent("User login", profile.email)
+        log.sent("User login")
         SegmentifyManager.sendUserLogin(profile.asUser())
-        log.sent("CDP login", profile.email)
+        log.sent("CDP login")
         SegmentifyManager.loginUser(profile.asCdp())
         // The SDK sends an identity only when it differs from the last one it sent.
-        log.sent("CDP identity", profile.email)
+        log.sent("CDP identity")
         SegmentifyManager.identityUser(profile.asCdp())
     }
 
     override fun update(profile: Profile) {
-        log.sent("User update", profile.email)
+        log.sent("User update")
         SegmentifyManager.sendUserUpdate(profile.asUser())
     }
 
     override fun signOut(profile: Profile) {
-        log.sent("User logout", profile.email)
+        log.sent("User logout")
         SegmentifyManager.sendUserLogout(null, profile.email)
-        log.sent("CDP logout", profile.email)
+        log.sent("CDP logout")
         SegmentifyManager.logoutUser(profile.asCdp())
     }
 
