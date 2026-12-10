@@ -1,6 +1,7 @@
 package com.segmentify.minimumdependencies
 
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -150,7 +151,19 @@ class MinimumDependenciesTest {
         }
         // What the SDK logged as an error: an event it could not send after its ids arrived is only logged.
         val logged = ShadowLog.getLogs().filter { it.type == Log.ERROR }.map { "${it.msg}${it.throwable?.let { cause -> " ($cause)" } ?: ""}" }
-        return "the server received: $received; the SDK's requests ended: $ended; the SDK logged as errors: $logged"
+        return "the server received: $received; the SDK's requests ended: $ended; the SDK logged as errors: $logged; ${mainLooperState()}"
+    }
+
+    /**
+     * Whether an answer is waiting on the main looper for a later time than
+     * the simulated clock shows, which idle() does not run.
+     */
+    private fun mainLooperState(): String {
+        val looper = shadowOf(Looper.getMainLooper())
+        val state = "main looper idle: ${looper.isIdle}, clock: ${SystemClock.uptimeMillis()} ms, " +
+            "next task at: ${looper.nextScheduledTaskTime.toMillis()} ms, last task at: ${looper.lastScheduledTaskTime.toMillis()} ms"
+        looper.runToEndOfTasks()
+        return "$state; after running the tasks scheduled for later: errors ${errors.size}, loaded ${loaded.size}, the server received $received"
     }
 
     private fun sendPageView(category: String) {

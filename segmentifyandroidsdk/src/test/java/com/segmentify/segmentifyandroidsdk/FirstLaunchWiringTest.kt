@@ -185,7 +185,17 @@ class FirstLaunchWiringTest {
         // What the SDK logged as an error: an event it could not send after its ids arrived is only logged.
         val logged = org.robolectric.shadows.ShadowLog.getLogs().filter { it.type == android.util.Log.ERROR }
             .map { "${it.msg}${it.throwable?.let { cause -> " ($cause)" } ?: ""}" }
-        assertTrue("timed out waiting for $what; $state; the SDK's requests ended: $ended; the SDK logged as errors: $logged", condition())
+        // Whether an answer is waiting on the main looper for a later time than the simulated clock shows, which idle() does not run.
+        val looper = shadowOf(Looper.getMainLooper())
+        val waiting = "main looper idle: ${looper.isIdle}, clock: ${android.os.SystemClock.uptimeMillis()} ms, " +
+            "next task at: ${looper.nextScheduledTaskTime.toMillis()} ms, last task at: ${looper.lastScheduledTaskTime.toMillis()} ms"
+        val failed = !condition()
+        looper.runToEndOfTasks()
+        assertTrue(
+            "timed out waiting for $what; $state; the SDK's requests ended: $ended; the SDK logged as errors: $logged; $waiting; " +
+                "after running the tasks scheduled for later the condition holds: ${condition()}",
+            !failed
+        )
     }
 
     /** Gives requests that should not happen a chance to arrive. */
