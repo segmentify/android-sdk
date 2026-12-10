@@ -88,7 +88,7 @@ class SearchTest {
 
         search.results("shirt").load { results = it }
 
-        assertEquals(listOf("SEARCH faceted 'shirt' SMART_SORTING []"), events.sent)
+        assertEquals(listOf("SEARCH faceted 'shirt' SMART_SORTING [] keyword"), events.sent)
         assertEquals(2, results?.total)
     }
 
@@ -100,7 +100,7 @@ class SearchTest {
         page.toggle("color", "White") {}
         page.toggle("color", "Blue") {}
 
-        assertEquals("SEARCH faceted 'shirt' SMART_SORTING [color=White,Blue]", events.sent.last())
+        assertEquals("SEARCH faceted 'shirt' SMART_SORTING [color=White,Blue] filter", events.sent.last())
         assertEquals(3, events.sent.size)
     }
 
@@ -111,7 +111,7 @@ class SearchTest {
 
         page.toggle("color", "White") {}
 
-        assertEquals("SEARCH faceted 'shirt' SMART_SORTING []", events.sent.last())
+        assertEquals("SEARCH faceted 'shirt' SMART_SORTING [] filter", events.sent.last())
         assertTrue(page.filters.isEmpty())
     }
 
@@ -122,7 +122,7 @@ class SearchTest {
 
         page.sortBy(Sort.PRICE_UP) {}
 
-        assertEquals("SEARCH faceted 'shirt' PRICE_ASC [color=White]", events.sent.last())
+        assertEquals("SEARCH faceted 'shirt' PRICE_ASC [color=White] order", events.sent.last())
         assertEquals(Sort.PRICE_UP, page.sort)
     }
 

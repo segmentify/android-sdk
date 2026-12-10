@@ -81,7 +81,8 @@ interface SearchEvents {
     fun search(query: String, onResults: (InstantResults) -> Unit)
     fun searchClick(instanceId: String, product: Product)
     fun clearLastSearch(keyword: String)
-    fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, onResults: (FacetedResults) -> Unit)
+    /** [trigger] says what made the page ask: "keyword" for a new search, "filter" or "order" for a change to one. */
+    fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, trigger: String, onResults: (FacetedResults) -> Unit)
 }
 
 /** The search box: which events it sends, and which answers it still wants. */
@@ -118,7 +119,8 @@ class Search(private val events: SearchEvents) {
 
 /**
  * The results page of one submitted query. It keeps the sorting and the
- * chosen filters; changing either asks again.
+ * chosen filters; changing either asks again, and says that it is a change
+ * and not a new search: the backend leaves filter changes out of its search reports.
  */
 class ResultsPage(private val events: SearchEvents, val query: String) {
     var sort: Sort = Sort.SMART
@@ -129,11 +131,14 @@ class ResultsPage(private val events: SearchEvents, val query: String) {
 
     val filters: Map<String, List<String>> get() = chosen.toMap()
 
-    fun load(onResults: (FacetedResults) -> Unit) = events.facetedSearch(query, sort, filters, onResults)
+    fun load(onResults: (FacetedResults) -> Unit) = ask("keyword", onResults)
+
+    private fun ask(trigger: String, onResults: (FacetedResults) -> Unit) =
+        events.facetedSearch(query, sort, filters, trigger, onResults)
 
     fun sortBy(sort: Sort, onResults: (FacetedResults) -> Unit) {
         this.sort = sort
-        load(onResults)
+        ask("order", onResults)
     }
 
     /** Chooses [value] of [facet], or takes it back when it was chosen. */
@@ -141,6 +146,6 @@ class ResultsPage(private val events: SearchEvents, val query: String) {
         val values = chosen[facet].orEmpty()
         val changed = if (values.contains(value)) values - value else values + value
         if (changed.isEmpty()) chosen.remove(facet) else chosen[facet] = changed
-        load(onResults)
+        ask("filter", onResults)
     }
 }

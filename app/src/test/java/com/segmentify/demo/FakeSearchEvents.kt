@@ -39,9 +39,9 @@ class FakeSearchEvents : SearchEvents {
         sent += "USER_OPERATIONS delete-last-search $keyword"
     }
 
-    override fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, onResults: (FacetedResults) -> Unit) {
+    override fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, trigger: String, onResults: (FacetedResults) -> Unit) {
         val chosen = filters.entries.joinToString(";") { "${it.key}=${it.value.joinToString(",")}" }
-        sent += "SEARCH faceted '$query' ${sort.sdkName} [$chosen]"
+        sent += "SEARCH faceted '$query' ${sort.sdkName} [$chosen] $trigger"
         val colours = SearchFacet(
             "color",
             listOf("White", "Blue").map { FacetValue(it, 3, filters["color"].orEmpty().contains(it)) }

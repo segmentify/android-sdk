@@ -177,13 +177,15 @@ object Sdk : ShopEvents, SearchEvents {
         })
     }
 
-    override fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, onResults: (FacetedResults) -> Unit) {
+    override fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, trigger: String, onResults: (FacetedResults) -> Unit) {
         val page = SearchFacetedPageModel()
         page.query = query
+        // Says what made the page ask: the backend leaves filter changes out of its search reports.
+        page.trigger = trigger
         page.ordering = Ordering(sort.sdkName, 1)
         page.filters = filters.map { Filter(it.key, it.value) }
         val chosen = filters.values.sumOf { it.size }
-        val call = log.started("Faceted search", "$query · ${sort.title} · $chosen filter(s)")
+        val call = log.started("Faceted search", "$query · ${sort.title} · $chosen filter(s) · $trigger")
         SegmentifyManager.sendFacetedSearchPageView(page, object : SegmentifyCallback<SearchFacetedResponseModel> {
             override fun onDataLoaded(data: SearchFacetedResponseModel) {
                 val results = data.toFaceted(query)
