@@ -9,10 +9,12 @@ import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +43,12 @@ class MinimumDependenciesTest {
         private val server = MockWebServer()
         private val events = CopyOnWriteArrayList<JsonObject>()
 
+        /** Every request that reached the server, for the message of a wait that timed out. */
+        private val received = CopyOnWriteArrayList<String>()
+
+        /** How the SDK's requests ended, as it reports them; same use. */
+        private val ended = CopyOnWriteArrayList<String>()
+
         @Volatile
         private var eventStatus = 200
 
@@ -53,6 +61,7 @@ class MinimumDependenciesTest {
             server.setDispatcher(object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path ?: ""
+                    received.add(path.substringBefore('?'))
                     if (path.startsWith("/get/key")) {
                         val keys = if (path.contains("count=2")) "[\"user-1\",\"session-1\"]" else "[\"session-1\"]"
                         return MockResponse().setBody(keys)
@@ -87,12 +96,23 @@ class MinimumDependenciesTest {
     @Before
     fun configure() {
         events.clear()
+        received.clear()
+        ended.clear()
+        SegmentifyManager.setRequestObserver(SegmentifyRequestObserver { record ->
+            val path = record.url.substringAfter("://").substringAfter('/').substringBefore('?')
+            ended.add("/$path: ${record.httpStatus ?: record.error} after ${record.durationMillis} ms")
+        })
         eventStatus = 200
         eventBody = fixture("add-events-success")
         val dataCenterUrl = server.url("/").toString().removeSuffix("/")
         SegmentifyManager.config(RuntimeEnvironment.getApplication(), "test-api-key", dataCenterUrl, "segmentify-sdk.test")
         // With bodies: the logging interceptor runs in full on every request.
         SegmentifyManager.logStatus(true, includeBodies = true)
+    }
+
+    @After
+    fun stopListening() {
+        SegmentifyManager.setRequestObserver(null)
     }
 
     private fun fixture(name: String): String {
@@ -108,7 +128,25 @@ class MinimumDependenciesTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(20)
         }
-        assertTrue("timed out waiting for $what; errors: ${errors.map { it.message }}", condition())
+        if (condition()) {
+            return
+        }
+        assertTrue("timed out waiting for $what; errors: ${errors.map { it.message }}; ${howRequestsEnded()}", condition())
+    }
+
+    /**
+     * What the server received and how the SDK says its requests ended. A
+     * request waits fifteen seconds for its answer, as long as [await] does,
+     * so one that got no answer is given a moment to be reported.
+     */
+    private fun howRequestsEnded(): String {
+        val reported = ended.size
+        val until = System.currentTimeMillis() + 3_000
+        while (ended.size == reported && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        return "the server received: $received; the SDK's requests ended: $ended"
     }
 
     private fun sendPageView(category: String) {
