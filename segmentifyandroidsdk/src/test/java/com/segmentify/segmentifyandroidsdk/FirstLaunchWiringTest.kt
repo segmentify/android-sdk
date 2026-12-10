@@ -11,6 +11,7 @@ import com.segmentify.segmentifyandroidsdk.model.BasketModel
 import com.segmentify.segmentifyandroidsdk.model.NotificationModel
 import com.segmentify.segmentifyandroidsdk.model.NotificationType
 import com.segmentify.segmentifyandroidsdk.model.PageModel
+import com.segmentify.segmentifyandroidsdk.model.CdpEventsPayload
 import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
@@ -430,6 +431,18 @@ class FirstLaunchWiringTest {
     }
 
     private fun eventsNamed(name: String) = events.filter { it.get("name")?.asString == name }
+
+    @Test
+    fun anIdentityIsSentUnderTheNameTheBackendKnowsAsAnIdentify() {
+        configure()
+
+        SegmentifyManager.identityUser(CdpEventsPayload(email = "named-identity@segmentify-sdk.test"))
+
+        await("the identity event: $events") { events.any { it.toString().contains("named-identity@segmentify-sdk.test") } }
+        val event = events.single { it.toString().contains("named-identity@segmentify-sdk.test") }
+        // The backend's event names have USER_IDENTIFY; any other name is read as a custom event.
+        assertEquals("USER_IDENTIFY", event.get("name").asString)
+    }
 
     @Test
     fun anEventSentAgainCarriesWhatItHeldWhenTheAppSentIt() {
