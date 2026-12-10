@@ -114,8 +114,6 @@ class ClientPreferences(context: Context) : PreferencesManager(context) {
         setSessionId(sessionId)
         extendSessionUntil(until)
     }
-        editor.putString(SESSION_ID, sessionId).putLong(SAVED_DATE_FOR_SESSION_MILLIS, until).apply()
-    }
 
     /** Moves the end of the session; written on every event, so not on the calling thread. */
     fun extendSessionUntil(date: Long) {
