@@ -2,6 +2,13 @@ package com.segmentify.demo
 
 import com.segmentify.demo.devtools.RequestLog
 import com.segmentify.demo.devtools.SdkLog
+import com.segmentify.demo.search.FacetedResults
+import com.segmentify.demo.search.InstantResults
+import com.segmentify.demo.search.Search
+import com.segmentify.demo.search.SearchEvents
+import com.segmentify.demo.search.Sort
+import com.segmentify.demo.search.toFaceted
+import com.segmentify.demo.search.toInstant
 import com.segmentify.demo.shop.BasketLine
 import com.segmentify.demo.shop.Product
 import com.segmentify.demo.shop.ProductRow
@@ -15,6 +22,12 @@ import com.segmentify.segmentifyandroidsdk.model.CheckoutModel
 import com.segmentify.segmentifyandroidsdk.model.PageModel
 import com.segmentify.segmentifyandroidsdk.model.ProductModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
+import com.segmentify.segmentifyandroidsdk.model.SearchPageModel
+import com.segmentify.segmentifyandroidsdk.model.SearchResponseModel
+import com.segmentify.segmentifyandroidsdk.model.faceted.Filter
+import com.segmentify.segmentifyandroidsdk.model.faceted.Ordering
+import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
+import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +39,7 @@ import kotlinx.coroutines.flow.update
  * [log], so the developer drawer shows what a screen asked the SDK to do and
  * what came back.
  */
-object Sdk : ShopEvents {
+object Sdk : ShopEvents, SearchEvents {
     val log = SdkLog()
 
     /** The SDK's HTTP requests, once [observeRequests] has been called. */
@@ -34,6 +47,9 @@ object Sdk : ShopEvents {
 
     /** The shop the screens use: its events go to the SDK. */
     val shop = Shop(this)
+
+    /** The search the screens use: its events go to the SDK. */
+    val search = Search(this)
 
     val userId: String get() = SegmentifyManager.clientPreferences?.getUserId().orEmpty()
     val sessionId: String get() = SegmentifyManager.clientPreferences?.getSessionId().orEmpty()
@@ -139,6 +155,58 @@ object Sdk : ShopEvents {
         basket.price = product.price
         log.sent(name, "${product.name} × $quantity")
         SegmentifyManager.sendAddOrRemoveBasket(basket)
+    }
+
+    // Search. The SDK sends the impression and the widget view of a search answer itself.
+
+    override fun search(query: String, onResults: (InstantResults) -> Unit) {
+        val page = SearchPageModel()
+        page.query = query
+        val call = log.started("Search", if (query.isEmpty()) "(empty query)" else query)
+        SegmentifyManager.sendSearchPageView(page, object : SegmentifyCallback<SearchResponseModel> {
+            override fun onDataLoaded(data: SearchResponseModel) {
+                val results = data.toInstant(query)
+                log.answered(call, "${results.products.size} product(s), ${results.lastSearches.size} last search(es)")
+                onResults(results)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                log.failed(call, error.message ?: "Unknown error")
+                onResults(InstantResults(query, emptyList(), emptyList(), null))
+            }
+        })
+    }
+
+    override fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, onResults: (FacetedResults) -> Unit) {
+        val page = SearchFacetedPageModel()
+        page.query = query
+        page.ordering = Ordering(sort.sdkName, 1)
+        page.filters = filters.map { Filter(it.key, it.value) }
+        val chosen = filters.values.sumOf { it.size }
+        val call = log.started("Faceted search", "$query · ${sort.title} · $chosen filter(s)")
+        SegmentifyManager.sendFacetedSearchPageView(page, object : SegmentifyCallback<SearchFacetedResponseModel> {
+            override fun onDataLoaded(data: SearchFacetedResponseModel) {
+                val results = data.toFaceted(query)
+                log.answered(call, "${results.total} result(s), ${results.facets.size} facet(s)")
+                onResults(results)
+            }
+
+            override fun onError(error: SegmentifyException) {
+                log.failed(call, error.message ?: "Unknown error")
+                onResults(FacetedResults(query, emptyList(), emptyList(), 0, null))
+            }
+        })
+    }
+
+    /** A tapped search result names the search campaign and the product. */
+    override fun searchClick(instanceId: String, product: Product) {
+        log.sent("Search click", product.name)
+        SegmentifyManager.sendSearchClickView(instanceId, product.id)
+    }
+
+    override fun clearLastSearch(keyword: String) {
+        log.sent("Clear last search", keyword)
+        SegmentifyManager.clearLastSearchHistory(keyword)
     }
 
     private fun checkout(lines: List<BasketLine>, total: Double): CheckoutModel {

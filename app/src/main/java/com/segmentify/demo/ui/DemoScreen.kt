@@ -50,6 +50,10 @@ private sealed interface Pushed {
         override val title get() = product.name
     }
 
+    data class SearchResults(val query: String) : Pushed {
+        override val title get() = "Search"
+    }
+
     data object Checkout : Pushed {
         override val title get() = "Checkout"
     }
@@ -63,11 +67,11 @@ private sealed interface Pushed {
  * The app: four tabs, and the screens a tab opens on top of itself. The tab
  * bar stays visible; choosing a tab closes what was opened.
  *
- * [shop] is the SDK-backed one unless a test brings its own.
+ * [shop] and [search] are the SDK-backed ones unless a test brings its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DemoScreen(shop: Shop = Sdk.shop, search: Search? = null) {
+fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     // Not saved across a configuration change: the screens hold products, which came from the network.
@@ -114,6 +118,7 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search? = null) {
                 when (top) {
                     is Pushed.Category -> CategoryScreen(shop, top.name, openProduct)
                     is Pushed.ProductDetail -> ProductScreen(shop, top.product, top.from, openProduct)
+                    is Pushed.SearchResults -> SearchResultsScreen(search, top.query) { openProduct(it, null) }
                     Pushed.Checkout -> CheckoutScreen(
                         shop,
                         onPlaced = { pushed = listOf(Pushed.OrderPlaced(it)) },
@@ -125,7 +130,11 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search? = null) {
                     }
                     null -> when (tab) {
                         DemoTab.HOME -> HomeScreen(shop, onCategory = { pushed = pushed + Pushed.Category(it) }, onProduct = openProduct)
-                        DemoTab.SEARCH -> ComingScreen("Search", "Search box and faceted results arrive in step 3.")
+                        DemoTab.SEARCH -> SearchScreen(
+                            search,
+                            onProduct = { openProduct(it, null) },
+                            onSubmit = { pushed = pushed + Pushed.SearchResults(it) }
+                        )
                         DemoTab.BASKET -> BasketScreen(
                             shop,
                             onCheckout = {

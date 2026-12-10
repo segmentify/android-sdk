@@ -35,9 +35,26 @@ enum class Sort(val title: String, val sdkName: String) {
     PRICE_DOWN("Price, high to low", "PRICE_DESC")
 }
 
-fun SearchResponseModel.toInstant(query: String): InstantResults = InstantResults(query, emptyList(), emptyList(), null)
+fun SearchResponseModel.toInstant(query: String): InstantResults = InstantResults(
+    query = query,
+    products = products.orEmpty().mapNotNull { it.toProduct() },
+    lastSearches = lastSearches.orEmpty().filter { it.isNotBlank() },
+    instanceId = campaign?.instanceId?.takeIf { it.isNotBlank() }
+)
 
-fun SearchFacetedResponseModel.toFaceted(query: String): FacetedResults = FacetedResults(query, emptyList(), emptyList(), 0, null)
+/** A facet without a name or without values cannot be shown, and neither can a value without a name. */
+fun SearchFacetedResponseModel.toFaceted(query: String): FacetedResults {
+    val found = products.orEmpty().mapNotNull { it.toProduct() }
+    val shownFacets = facets.orEmpty().mapNotNull { facet ->
+        val property = facet.property?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val chosen = facet.filtered.orEmpty()
+        val values = facet.items.orEmpty().mapNotNull { item ->
+            item.value?.takeIf { it.isNotBlank() }?.let { FacetValue(it, item.count ?: 0, chosen.contains(it)) }
+        }
+        if (values.isEmpty()) null else SearchFacet(property, values)
+    }
+    return FacetedResults(query, found, shownFacets, meta?.total ?: found.size, instanceId?.takeIf { it.isNotBlank() })
+}
 
 /**
  * What search tells Segmentify. The app's implementation calls the SDK; tests
@@ -59,16 +76,27 @@ class Search(private val events: SearchEvents) {
     private var latest: String? = null
 
     /** The box was opened: the empty query, which brings last searches and popular products. */
-    fun focused(onResults: (InstantResults) -> Unit) {}
+    fun focused(onResults: (InstantResults) -> Unit) = typed("", onResults)
 
     /** The visitor paused typing. An answer that arrives after a newer query was sent is not handed over. */
-    fun typed(query: String, onResults: (InstantResults) -> Unit) {}
+    fun typed(query: String, onResults: (InstantResults) -> Unit) {
+        latest = query
+        events.search(query) { results ->
+            if (latest == query) {
+                onResults(results)
+            }
+        }
+    }
 
     /** A result was tapped. The product view itself is the shop's. */
-    fun resultTapped(instanceId: String?, product: Product) {}
+    fun resultTapped(instanceId: String?, product: Product) {
+        if (instanceId != null) {
+            events.searchClick(instanceId, product)
+        }
+    }
 
     /** The visitor removed one of their last searches. */
-    fun forget(keyword: String) {}
+    fun forget(keyword: String) = events.clearLastSearch(keyword)
 
     /** A query was submitted: its results page. */
     fun results(query: String): ResultsPage = ResultsPage(events, query)
@@ -87,10 +115,18 @@ class ResultsPage(private val events: SearchEvents, val query: String) {
 
     val filters: Map<String, List<String>> get() = chosen.toMap()
 
-    fun load(onResults: (FacetedResults) -> Unit) {}
+    fun load(onResults: (FacetedResults) -> Unit) = events.facetedSearch(query, sort, filters, onResults)
 
-    fun sortBy(sort: Sort, onResults: (FacetedResults) -> Unit) {}
+    fun sortBy(sort: Sort, onResults: (FacetedResults) -> Unit) {
+        this.sort = sort
+        load(onResults)
+    }
 
     /** Chooses [value] of [facet], or takes it back when it was chosen. */
-    fun toggle(facet: String, value: String, onResults: (FacetedResults) -> Unit) {}
+    fun toggle(facet: String, value: String, onResults: (FacetedResults) -> Unit) {
+        val values = chosen[facet].orEmpty()
+        val changed = if (values.contains(value)) values - value else values + value
+        if (changed.isEmpty()) chosen.remove(facet) else chosen[facet] = changed
+        load(onResults)
+    }
 }
