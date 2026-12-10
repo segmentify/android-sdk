@@ -81,7 +81,8 @@ interface SearchEvents {
     fun search(query: String, onResults: (InstantResults) -> Unit)
     fun searchClick(instanceId: String, product: Product)
     fun clearLastSearch(keyword: String)
-    fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, onResults: (FacetedResults) -> Unit)
+    /** [trigger] says what made the page ask: "keyword" for a new search, "filter" or "order" for a change to one. */
+    fun facetedSearch(query: String, sort: Sort, filters: Map<String, List<String>>, trigger: String, onResults: (FacetedResults) -> Unit)
 }
 
 /** The search box: which events it sends, and which answers it still wants. */
@@ -129,7 +130,10 @@ class ResultsPage(private val events: SearchEvents, val query: String) {
 
     val filters: Map<String, List<String>> get() = chosen.toMap()
 
-    fun load(onResults: (FacetedResults) -> Unit) = events.facetedSearch(query, sort, filters, onResults)
+    fun load(onResults: (FacetedResults) -> Unit) = ask("keyword", onResults)
+
+    private fun ask(trigger: String, onResults: (FacetedResults) -> Unit) =
+        events.facetedSearch(query, sort, filters, "keyword", onResults)
 
     fun sortBy(sort: Sort, onResults: (FacetedResults) -> Unit) {
         this.sort = sort

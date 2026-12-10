@@ -274,9 +274,9 @@ class DemoScreenTest {
 
         compose.onNodeWithText("2 results for \"shirt\"").assertIsDisplayed()
         compose.onNodeWithTag("facet-color-White").performClick()
-        assertEquals("SEARCH faceted 'shirt' SMART_SORTING [color=White]", searchEvents.sent.last())
+        assertEquals("SEARCH faceted 'shirt' SMART_SORTING [color=White] filter", searchEvents.sent.last())
 
         compose.onNodeWithTag("sort-PRICE_ASC").performClick()
-        assertEquals("SEARCH faceted 'shirt' PRICE_ASC [color=White]", searchEvents.sent.last())
+        assertEquals("SEARCH faceted 'shirt' PRICE_ASC [color=White] order", searchEvents.sent.last())
     }
 }
