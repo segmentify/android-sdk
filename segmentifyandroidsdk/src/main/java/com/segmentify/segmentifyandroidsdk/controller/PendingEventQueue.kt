@@ -83,6 +83,10 @@ internal class PendingEventQueue(
      */
     fun onIdsAvailable() {
         val current = ids()
+        if (current == null) {
+            onIdsFailed(IllegalStateException("The user id and session id were gone again right after they were stored"))
+            return
+        }
         val ready: List<Waiting> = synchronized(lock) {
             requesting = false
             if (current == null) {

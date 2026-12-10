@@ -107,12 +107,11 @@ class ClientPreferences(context: Context) : PreferencesManager(context) {
      * would take for an expired session and erase.
      */
     fun startSession(userId: String?, sessionId: String, until: Long) {
-        // As it was written before, in three steps: the tests come first.
+        val editor = targetPreferences.edit()
         if (userId != null) {
-            setUserId(userId)
+            editor.putString(USER_ID, userId)
         }
-        setSessionId(sessionId)
-        extendSessionUntil(until)
+        editor.putString(SESSION_ID, sessionId).putLong(SAVED_DATE_FOR_SESSION_MILLIS, until).apply()
     }
 
     /** Moves the end of the session; written on every event, so not on the calling thread. */
