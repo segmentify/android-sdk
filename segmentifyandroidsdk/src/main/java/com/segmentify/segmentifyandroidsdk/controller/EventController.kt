@@ -175,8 +175,14 @@ internal object EventController {
 
     fun reformatSearchResponse(response: SearchEventResponseModel): SearchResponseModel {
         val result = response.search?.firstOrNull()?.firstOrNull() ?: return SearchResponseModel()
-        SegmentifyManager.sendWidgetView("SEARCH", "static")
-        SegmentifyManager.sendImpression("SEARCH", "static")
+        // The views belong to the campaign that answered: BEFORE_SEARCH for the
+        // box before a query, SEARCH for the results of one. The backend keeps
+        // a report for each. Without a campaign nothing of one was shown.
+        val campaign = result.campaign?.instanceId?.takeIf { it.isNotBlank() }
+        if (campaign != null) {
+            SegmentifyManager.sendWidgetView(campaign, "static")
+            SegmentifyManager.sendImpression(campaign, "static")
+        }
         return result
     }
 

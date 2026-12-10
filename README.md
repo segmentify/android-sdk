@@ -127,6 +127,31 @@ A record holds the method, the URL, the request body, the HTTP status, the respo
 
 Models take the current ids when they are created, so create the models for the next events after the reset.
 
+### Search
+
+**The search box** (`sendSearchPageView`). The answer's `campaign.instanceId` says which campaign answered: `BEFORE_SEARCH` for an empty or too-short query (last searches, popular products) and `SEARCH` for the results of a query. The SDK reports the impression and the widget view of every answer itself, for that campaign; an app must not send them again.
+
+**A tapped result** (`sendSearchClickView(instanceId, productId)`). The backend counts a search click only for these values of `instanceId`:
+
+| What was tapped | `instanceId` |
+|---|---|
+| A result of a query in the search box | `product` |
+| A product shown before any query | `bs_product` |
+| A result on the results page | the faceted answer's `instanceId` |
+
+The campaign's own id (`SEARCH`, `BEFORE_SEARCH`) is not counted as a click.
+
+**The results page** (`sendFacetedSearchPageView`). Set `trigger` on `SearchFacetedPageModel` to what made the app ask:
+
+| `trigger` | When |
+|---|---|
+| `keyword` (default) | A new search |
+| `filter` | The visitor changed a filter |
+| `order` | The visitor changed the sorting |
+| `page` | Another page of the same results |
+
+The search Insights tables (Popular, No Result, Most Valuable Products) count new searches only: a search sent as `filter` or `page` is left out of them. Up to version 2.2.9 the default was `page`, so an app that never set `trigger` had none of its searches in those tables; with this default they are counted, and its filter changes and further pages should be sent with their own value.
+
 ## License
 
 Segmentify Android SDK is available under the BSD-2 license.
