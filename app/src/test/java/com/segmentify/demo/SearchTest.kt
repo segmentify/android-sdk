@@ -14,7 +14,6 @@ import com.segmentify.segmentifyandroidsdk.model.faceted.Item
 import com.segmentify.segmentifyandroidsdk.model.faceted.Meta
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseModel
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

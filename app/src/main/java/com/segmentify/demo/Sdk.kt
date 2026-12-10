@@ -198,7 +198,7 @@ object Sdk : ShopEvents, SearchEvents {
         })
     }
 
-    /** A tapped search result names the search campaign and the product. */
+    /** A tapped search result names the kind of result (or the faceted campaign) and the product. */
     override fun searchClick(instanceId: String, product: Product) {
         log.sent("Search click", product.name)
         SegmentifyManager.sendSearchClickView(instanceId, product.id)
