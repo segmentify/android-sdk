@@ -54,7 +54,7 @@ checkout.lang = "EN"
 checkout.currency = "EUR"
 ```
 
-Pass a `CheckoutModel` to these methods, as shown. `sendViewBasket` and `sendPurchase` also have shorter overloads that take `totalPrice` and `productList` directly.
+Pass a `CheckoutModel` to these methods, as shown. `sendViewBasket` and `sendPurchase` also have shorter overloads that take `totalPrice` and `productList` directly; the `sendPurchase` overload also takes `orderNo` and an optional `coupon`.
 
 Then call the method for the step the user is on:
 
@@ -64,6 +64,7 @@ SegmentifyManager.sendCustomerInformation(checkout, callback)   // address / cus
 SegmentifyManager.sendPaymentInformation(checkout, callback)    // payment step
 
 checkout.orderNo = "ORDER-98765"
+checkout.coupon = "SAVE10"                                      // optional: coupon used in the order
 SegmentifyManager.sendPurchase(checkout, callback)              // order completed
 ```
 
@@ -79,6 +80,7 @@ SegmentifyManager.sendPurchase(checkout, callback)              // order complet
 | `totalPrice` | Yes | Total of the basket or order. |
 | `productList` | Yes | The products, each with `productId`, `quantity` and `price`. |
 | `orderNo` | For purchase | Your order number. |
+| `coupon` | No | The coupon code the shopper used in the order. Set it for `sendPurchase`; it lets coupon pools count the code as used. A blank value is not sent. |
 
 ## Rules
 

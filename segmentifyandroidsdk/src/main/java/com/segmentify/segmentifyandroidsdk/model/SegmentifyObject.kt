@@ -18,7 +18,7 @@ open class SegmentifyObject{
     var nextPage : Boolean? = null
     var os : String? = "android"
     var device : String? = "android"
-    var osversion : String? = android.os.Build.VERSION.RELEASE.toString()
+    var osversion : String? = android.os.Build.VERSION.RELEASE
     var advertisingIdentifier : String? = null
     var appVersion : String? = null
     var sdkVersion : String? = BuildConfig.SDK_VERSION

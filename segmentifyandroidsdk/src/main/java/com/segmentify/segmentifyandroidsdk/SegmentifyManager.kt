@@ -10,6 +10,7 @@ import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseMo
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
 import com.segmentify.segmentifyandroidsdk.utils.CdpConsent
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
+import com.segmentify.segmentifyandroidsdk.utils.CheckoutCoupon
 import com.segmentify.segmentifyandroidsdk.utils.ClientPreferences
 import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.PushInteraction
@@ -559,6 +560,7 @@ object SegmentifyManager {
             return
         }
 
+        checkoutModel.coupon = CheckoutCoupon.normalize(checkoutModel.coupon)
         checkoutModel.activeBanners = clickedBanners
 
         EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
@@ -569,6 +571,10 @@ object SegmentifyManager {
     }
 
     fun sendPurchase(totalPrice: Double, productList: ArrayList<ProductModel>, orderNo: String?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendPurchase(totalPrice, productList, orderNo, null, segmentifyCallback)
+    }
+
+    fun sendPurchase(totalPrice: Double, productList: ArrayList<ProductModel>, orderNo: String?, coupon: String?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var checkoutModel = CheckoutModel()
         checkoutModel.eventName = Constant.checkoutEventName
         checkoutModel.checkoutStep = Constant.paymentPurchaseStep
@@ -576,6 +582,7 @@ object SegmentifyManager {
         checkoutModel.productList = productList
         checkoutModel.activeBanners = clickedBanners
         checkoutModel.orderNo = orderNo
+        checkoutModel.coupon = CheckoutCoupon.normalize(coupon)
 
         EventController.sendCheckout(checkoutModel, object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
