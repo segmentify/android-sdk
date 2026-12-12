@@ -11,4 +11,5 @@ class CheckoutModel : SegmentifyObject() {
     var activeBanners:LinkedList<ClickedBannerObject> = LinkedList()
     @SerializedName("step")
     var checkoutStep:String? = null
+    var coupon:String? = null
 }
