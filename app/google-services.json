@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "602761832656",
-    "project_id": "spm-ios-push-segmentify",
-    "storage_bucket": "spm-ios-push-segmentify.firebasestorage.app"
+    "project_number": "1022423379321",
+    "project_id": "segmentify-playground",
+    "storage_bucket": "segmentify-playground.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:602761832656:android:fe879c4a931edf2171d6d5",
+        "mobilesdk_app_id": "1:1022423379321:android:0cd7cfb3cb37e9913593a8",
         "android_client_info": {
           "package_name": "com.segmentify.segmentifysdk"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyCsBHuGW-Gn6IjJc6RQIJBnRNQEFw_pCy0"
+          "current_key": "AIzaSyCHVtKcyn1FDF6boYjVtPGsV0Jzummd5Bo"
         }
       ],
       "services": {
