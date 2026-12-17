@@ -6,15 +6,17 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
 import com.segmentify.segmentifyandroidsdk.model.CdpEventsPayload
+import java.security.MessageDigest
 import java.util.TreeMap
 
 /**
  * Android equivalent of the web SDK's secure-user-profile-store.ts.
  *
- * Deduplicates USER_IDENTITY events: an identify is only sent when the profile
+ * Deduplicates USER_IDENTIFY events: an identify is only sent when the profile
  * snapshot changed since the last successfully sent one. The last-sent snapshot
- * is persisted (as canonical JSON) via [ProfileSnapshotStorage] and mirrored to an
- * in-memory field, matching the web behavior of comparing sorted-key JSON.
+ * is persisted via [ProfileSnapshotStorage] and mirrored to an in-memory field.
+ * Like the web SDK it compares sorted-key JSON, but it stores and compares a
+ * SHA-256 of that JSON, so no personal data is written to disk.
  */
 class CdpUserProfileStore(private val storage: ProfileSnapshotStorage) {
 
@@ -49,6 +51,14 @@ class CdpUserProfileStore(private val storage: ProfileSnapshotStorage) {
         storage.write(canonical)
     }
 
+    /** Forgets what was sent: the next identify is sent whatever it holds. */
+    @Synchronized
+    fun reset() {
+        lastSent = null
+        inFlight = null
+        storage.clear()
+    }
+
     @Synchronized
     fun clearInFlightIdentify(payload: CdpEventsPayload) {
         if (inFlight == canonicalize(payload)) {
@@ -56,8 +66,12 @@ class CdpUserProfileStore(private val storage: ProfileSnapshotStorage) {
         }
     }
 
+    /**
+     * The profile as it is compared and stored: a SHA-256 of its sorted JSON,
+     * so the stored value holds no personal data (SFY-28791).
+     */
     private fun canonicalize(payload: CdpEventsPayload): String {
-        return sortElement(gson.toJsonTree(payload)).toString()
+        return fingerprint(sortElement(gson.toJsonTree(payload)).toString())
     }
 
     private fun sortElement(element: JsonElement): JsonElement {
@@ -77,6 +91,12 @@ class CdpUserProfileStore(private val storage: ProfileSnapshotStorage) {
     }
 
     companion object {
+        /** What is stored for a profile snapshot (SFY-28791). */
+        internal fun fingerprint(canonicalJson: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(canonicalJson.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+
         /** Default instance backed by the SDK's private SharedPreferences. */
         val default: CdpUserProfileStore by lazy {
             CdpUserProfileStore(object : ProfileSnapshotStorage {

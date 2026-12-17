@@ -1,0 +1,331 @@
+package com.segmentify.demo
+
+import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.segmentify.demo.account.Account
+import com.segmentify.demo.search.Search
+import com.segmentify.demo.shop.ProductRow
+import com.segmentify.demo.shop.Shop
+import com.segmentify.demo.ui.DemoScreen
+import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestRecord
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * The shell on a simulated device: it composes, the tabs switch and the
+ * developer drawer opens.
+ *
+ * It runs with a plain Application, so the SDK is not configured and nothing
+ * is sent to the playground account. The home page's call therefore fails,
+ * which is what the last test relies on.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class DemoScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun theFourTabsAreShownAndHomeIsFirst() {
+        compose.setContent { DemoScreen() }
+
+        for (tab in listOf("Search", "Basket", "Account")) {
+            compose.onNodeWithText(tab).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Vela Market").assertIsDisplayed()
+    }
+
+    @Test
+    fun registeringOnTheAccountTabSignsInAndSigningOutBringsTheFormBack() {
+        val events = FakeAccountEvents()
+        compose.setContent { DemoScreen(account = Account(events)) }
+        compose.onNodeWithTag("tab-Account").performClick()
+
+        compose.onNodeWithTag("account-email").performTextInput("ada@example.com")
+        compose.onNodeWithTag("account-name").performTextInput("Ada")
+        compose.onNodeWithText("Register").performScrollTo().performClick()
+
+        compose.onNodeWithTag("account-signed-in").assertIsDisplayed()
+        compose.onNodeWithText("Sign out").performScrollTo().performClick()
+        compose.onNodeWithText("Register").assertExists()
+        assertEquals(
+            listOf(
+                "USER_OPERATIONS signup ada@example.com | Ada",
+                "USER_REGISTER ada@example.com | Ada",
+                "USER_OPERATIONS signout ada@example.com | Ada",
+                "USER_LOGOUT ada@example.com | Ada"
+            ),
+            events.sent
+        )
+    }
+
+    @Test
+    fun anAddressThatIsNotOneIsRefusedOnTheScreen() {
+        val events = FakeAccountEvents()
+        compose.setContent { DemoScreen(account = Account(events)) }
+        compose.onNodeWithTag("tab-Account").performClick()
+
+        compose.onNodeWithTag("account-email").performTextInput("ada")
+        compose.onNodeWithText("Sign in").performScrollTo().performClick()
+
+        compose.onNodeWithText("Enter an e-mail address.").assertExists()
+        assertEquals(emptyList<String>(), events.sent)
+    }
+
+    @Test
+    fun theConsentScreenSubscribesByEmailAndKeepsPhoneChannelsOffWithoutAPhone() {
+        val events = FakeAccountEvents()
+        val account = Account(events)
+        account.signIn("ada@example.com")
+        events.sent.clear()
+        compose.setContent { DemoScreen(account = account) }
+        compose.onNodeWithTag("tab-Account").performClick()
+        compose.onNodeWithText("Consent and subscriptions").performScrollTo().performClick()
+
+        compose.onNodeWithTag("consent-EMAIL").performClick()
+        compose.onNodeWithTag("consent-SMS").assertIsNotEnabled()
+        compose.onNodeWithTag("consent-SMS").performClick()
+
+        compose.onNodeWithTag("consent-EMAIL").assertIsOn()
+        assertEquals(listOf("USER_SUBSCRIBE EMAIL ada@example.com", "USER_TRAITS EMAIL=on"), events.sent)
+    }
+
+    @Test
+    fun theDeveloperDrawerShowsTheAccountAndTheCallsTheAppMade() {
+        compose.setContent { DemoScreen() }
+
+        compose.onNodeWithText("Developer").performClick()
+
+        // The sheet opens half way, so its lower rows exist without being on
+        // screen. The log belongs to the process: earlier tests added to it.
+        compose.onNodeWithText("API key: ${DemoConfig.API_KEY}").assertExists()
+        // The calls are in a lazy list under the fold: a row exists once it is scrolled to.
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("Page view · Home Page"))
+        compose.onAllNodesWithText("Page view · Home Page").onFirst().assertExists()
+    }
+
+    @Test
+    fun aHomePageWithoutRecommendationsSaysWhatIsMissing() {
+        compose.setContent { DemoScreen() }
+
+        compose.onNodeWithText("No recommendations came back", substring = true).assertIsDisplayed()
+    }
+
+    private fun openDrawer() {
+        compose.setContent { DemoScreen() }
+        compose.onNodeWithText("Developer").performClick()
+    }
+
+    private fun pageViewRequest() = SegmentifyRequestRecord(
+        "POST", "https://per2.segmentify.com/add/events/v1.json?apiKey=key",
+        "{\"name\":\"PAGE_VIEW\",\"category\":\"Home Page\"}", 200, "{\"statusCode\":\"SUCCESS\"}", null, 120
+    )
+
+    @Test
+    fun theDeveloperDrawerListsTheSdksHttpRequests() {
+        Sdk.requests.add(pageViewRequest())
+
+        openDrawer()
+
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("POST /add/events/v1.json · HTTP 200 · 120 ms"))
+        compose.onAllNodesWithText("PAGE_VIEW").onFirst().assertExists()
+    }
+
+    @Test
+    fun aTappedRequestShowsWhatWasSentAndWhatCameBack() {
+        Sdk.requests.clear()
+        Sdk.requests.add(pageViewRequest())
+        openDrawer()
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("PAGE_VIEW"))
+
+        compose.onNodeWithText("PAGE_VIEW").performClick()
+
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("\"category\":\"Home Page\"", substring = true))
+        compose.onNodeWithText("\"statusCode\":\"SUCCESS\"", substring = true).assertExists()
+    }
+
+    @Test
+    fun startingOverEmptiesBothLogs() {
+        Sdk.requests.add(pageViewRequest())
+        openDrawer()
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("Start over as a new user"))
+
+        compose.onNodeWithText("Start over as a new user").performClick()
+
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("HTTP requests (0)"))
+        // Its own item of the lazy list, so it exists once it is scrolled to.
+        compose.onNodeWithTag("developer-drawer").performScrollToNode(hasText("SDK calls (0)"))
+    }
+
+    // Step 2, the shop screens, with a shop that answers from a list instead of the SDK.
+
+    private val clothing = ProductRow("Clothing picks", "inst-category", "act-category", listOf(shirt))
+
+    private val events = FakeShopEvents { page ->
+        when (page) {
+            "Home Page" -> listOf(popular)
+            "Product Page" -> listOf(similar)
+            "Category Page Clothing" -> listOf(clothing)
+            else -> emptyList()
+        }
+    }
+
+    @Test
+    fun homeShowsTheCategoriesAndARowPerRecommendation() {
+        compose.setContent { DemoScreen(Shop(events)) }
+
+        compose.onNodeWithTag("category-Clothing").assertIsDisplayed()
+        compose.onNodeWithText("Popular right now").assertIsDisplayed()
+        compose.onNodeWithTag("product-shirt-1").assertExists()
+        compose.onNodeWithText("$49.00").assertExists()
+        assertEquals(
+            listOf("PAGE_VIEW Home Page", "INTERACTION widget-view inst-home"),
+            events.sent
+        )
+    }
+
+    @Test
+    fun aCategoryShowsItsProductsAndGoesBack() {
+        compose.setContent { DemoScreen(Shop(events)) }
+
+        compose.onNodeWithTag("category-Clothing").performClick()
+
+        compose.onNodeWithText("Clothing picks").assertIsDisplayed()
+        compose.onNodeWithTag("product-shirt-1").assertExists()
+        assertEquals("PAGE_VIEW Category Page Clothing", events.sent[2])
+
+        compose.onNodeWithText("Back").performClick()
+
+        compose.onNodeWithText("Popular right now").assertIsDisplayed()
+    }
+
+    @Test
+    fun aCategoryWithoutRecommendationsSaysWhichCampaignItExpected() {
+        compose.setContent { DemoScreen(Shop(events)) }
+
+        compose.onNodeWithTag("category-Accessories").performClick()
+
+        compose.onNodeWithText("category page", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aVisitorCanBuyAProductAndTheEventsFollowTheScreenList() {
+        compose.setContent { DemoScreen(Shop(events, orderNumber = { "VM-1001" })) }
+
+        compose.onNodeWithTag("product-shirt-1").performClick()
+        // Below the product's image, which fills the first screen.
+        compose.onNodeWithText("Add to basket").performScrollTo().performClick()
+        compose.onNodeWithTag("tab-Basket").performClick()
+        compose.onNodeWithText("Total: $49.00").assertIsDisplayed()
+        compose.onNodeWithText("Checkout").performClick()
+        compose.onNodeWithText("Continue to payment").performClick()
+        compose.onNodeWithText("Place order").performClick()
+
+        compose.onNodeWithText("VM-1001", substring = true).assertIsDisplayed()
+        assertEquals(
+            listOf(
+                "PAGE_VIEW Home Page",
+                "INTERACTION widget-view inst-home",
+                "INTERACTION click inst-home shirt-1",
+                "PRODUCT_VIEW shirt-1",
+                "INTERACTION widget-view inst-product",
+                "BASKET_OPERATIONS add shirt-1x1",
+                "PAGE_VIEW Basket Page",
+                "CHECKOUT view-basket shirt-1x1 $49.00",
+                "CHECKOUT customer-info shirt-1x1 $49.00",
+                "CHECKOUT payment-info shirt-1x1 $49.00",
+                "CHECKOUT purchase shirt-1x1 $49.00 VM-1001"
+            ),
+            events.sent
+        )
+    }
+
+    @Test
+    fun aLineCanBeRemovedFromTheBasket() {
+        val shop = Shop(events)
+        shop.basket.add(shirt)
+        compose.setContent { DemoScreen(shop) }
+        compose.onNodeWithTag("tab-Basket").performClick()
+
+        compose.onNodeWithText("Remove").performClick()
+
+        compose.onNodeWithText("Your basket is empty.").assertIsDisplayed()
+        assertEquals("BASKET_OPERATIONS remove shirt-1x1", events.sent.last())
+    }
+
+    // Step 3, search, with a search that answers from a list instead of the SDK.
+
+    private val searchEvents = FakeSearchEvents()
+
+    private fun openSearch() {
+        compose.setContent { DemoScreen(Shop(events), Search(searchEvents)) }
+        compose.onNodeWithTag("tab-Search").performClick()
+    }
+
+    @Test
+    fun theSearchTabShowsLastSearchesAndPopularProducts() {
+        openSearch()
+
+        compose.onNodeWithText("linen").assertIsDisplayed()
+        compose.onNodeWithTag("product-mug-1").assertExists()
+        assertEquals(listOf("SEARCH ''"), searchEvents.sent)
+    }
+
+    @Test
+    fun typingShowsResultsAndATappedResultOpensItsProduct() {
+        openSearch()
+
+        compose.onNodeWithTag("search-box").performTextInput("shirt")
+        compose.waitUntil(5_000) { searchEvents.sent.contains("SEARCH 'shirt'") }
+        compose.onNodeWithTag("product-shirt-1").performClick()
+
+        compose.onNodeWithText("Add to basket").assertExists()
+        assertEquals(
+            listOf("SEARCH ''", "SEARCH 'shirt'", "INTERACTION search inst-search shirt-1"),
+            searchEvents.sent
+        )
+        assertEquals("PRODUCT_VIEW shirt-1", events.sent.first { it.startsWith("PRODUCT_VIEW") })
+    }
+
+    @Test
+    fun aLastSearchCanBeForgotten() {
+        openSearch()
+
+        compose.onNodeWithTag("forget-linen").performClick()
+
+        compose.onNodeWithText("linen").assertDoesNotExist()
+        assertEquals("USER_OPERATIONS delete-last-search linen", searchEvents.sent.last())
+    }
+
+    @Test
+    fun aSubmittedQueryShowsItsResultsPageAndAFilterAsksAgain() {
+        openSearch()
+        compose.onNodeWithTag("search-box").performTextInput("shirt")
+
+        compose.onNodeWithTag("search-box").performImeAction()
+
+        compose.onNodeWithText("2 results for \"shirt\"").assertIsDisplayed()
+        compose.onNodeWithTag("facet-color-White").performClick()
+        assertEquals("SEARCH faceted 'shirt' SMART_SORTING [color=White] filter", searchEvents.sent.last())
+
+        compose.onNodeWithTag("sort-PRICE_ASC").performClick()
+        assertEquals("SEARCH faceted 'shirt' PRICE_ASC [color=White] order", searchEvents.sent.last())
+    }
+}

@@ -1,5 +1,6 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 apply plugin: 'com.google.gms.google-services'
 
 android {
@@ -17,6 +18,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        compose = true
     }
 
     buildTypes {
@@ -24,12 +26,37 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // What a customer's release build does to the SDK: R8 with only the rules
+        // the SDK ships. CI checks the model fields survive it (SFY-28792).
+        minified {
+            initWith release
+            minifyEnabled true
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
     }
 
     namespace = 'com.segmentify.segmentifysdk'
 
     lint {
         abortOnError = false
+    }
+
+    // Robolectric runs the Compose screens on the JVM, so CI checks them
+    // without an emulator.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                // As in the SDK module: Robolectric downloads its Android runtime
+                // on its own at test time, without retries, and failed runs on
+                // CI that way (9 and 10 December). Gradle resolves it instead
+                // and Robolectric reads it from disk.
+                dependsOn 'copyRobolectricRuntime'
+                systemProperty 'robolectric.offline', 'true'
+                systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('robolectric-runtime').get().asFile.absolutePath
+            }
+        }
     }
 
     compileOptions {
@@ -40,6 +67,22 @@ android {
     kotlinOptions {
         jvmTarget = '11'
     }
+}
+
+// The Android runtimes the tests load: 14 for @Config(sdk = 34), and the
+// newest one Robolectric knows, which it uses to read resources. Each is
+// resolved in its own configuration; in a shared one Gradle would keep only
+// the newer version.
+def robolectricRuntimeVersions = ['14-robolectric-10818077-i7', '15-robolectric-12650502-i7']
+
+tasks.register('copyRobolectricRuntime', Copy) {
+    robolectricRuntimeVersions.each { version ->
+        def runtime = configurations.detachedConfiguration(
+                dependencies.create("org.robolectric:android-all-instrumented:${version}"))
+        runtime.transitive = false
+        from runtime
+    }
+    into layout.buildDirectory.dir('robolectric-runtime')
 }
 
 dependencies {
@@ -65,7 +108,20 @@ dependencies {
     implementation "androidx.constraintlayout:constraintlayout:2.2.1"
     implementation "androidx.constraintlayout:constraintlayout-compose:1.1.1"
 
+    // The demo app (SFY-28799): Kotlin and Jetpack Compose.
+    implementation(platform("androidx.compose:compose-bom:2025.06.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.activity:activity-compose:1.10.1")
+    // Product images.
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.15.1'
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation 'androidx.test:runner:1.7.0'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
 

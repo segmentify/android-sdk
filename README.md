@@ -72,13 +72,89 @@ Buildr :
 ```
 
 
+### Dependencies you add yourself
+
+The published SDK does not list its dependencies, so Gradle does not add them for you. Your app must have these libraries, at these versions or newer:
+
+```groovy
+implementation 'com.squareup.retrofit2:retrofit:2.9.0'
+implementation 'com.squareup.retrofit2:converter-gson:2.9.0'
+implementation 'com.squareup.okhttp3:okhttp:3.14.9'
+implementation 'com.squareup.okhttp3:logging-interceptor:3.14.9'
+implementation 'com.google.code.gson:gson:2.8.9'
+```
+
+If your app already uses newer versions, keep them. Use the same version for `okhttp` and `logging-interceptor`.
+
+The SDK is built with Kotlin 2.2.0. An app on Kotlin 2.2 or newer already has the Kotlin library it needs; a Java-only app, or one on an older Kotlin, adds `org.jetbrains.kotlin:kotlin-stdlib:2.2.0` or newer.
+
+Without these libraries the app builds, then fails with `NoClassDefFoundError` the first time it calls the SDK.
+
+Every change to the SDK is tested on exactly the versions above (the `minimum-dependencies` module) and on the newest ones the SDK is built with (Retrofit 2.11.0, OkHttp 4.12.0, Gson 2.10.1).
+
 ## Usage
 
 To learn more about how to integrate Segmentify Android SDK to your application, please check [Integration Guide](https://www.segmentify.com/dev/integration_android/).
 
 For other integrations you can check [Master Integration](https://www.segmentify.com/dev/) guide too.
 
+### Logging
 
+The SDK's request log is off unless you turn it on. With logging on it writes the request line and the response status of each call. Request and response bodies carry your users' e-mail addresses, phone numbers and ids, so they are only logged when you ask for them, and best only in debug builds:
+
+```kotlin
+if (BuildConfig.DEBUG) {
+    SegmentifyManager.logStatus(true)                        // request lines and statuses
+    // SegmentifyManager.logStatus(true, includeBodies = true) // also bodies
+}
+```
+
+`logStatus` can be called before or after `config`.
+
+
+
+### Seeing the SDK's requests
+
+For a request log in a test build, give the SDK an observer. It is called once for every HTTP request the SDK makes, after the request has ended, on a background thread. An event that is sent again after a failure is reported for every attempt.
+
+```kotlin
+SegmentifyManager.setRequestObserver { record ->
+    Log.d("Segmentify", "${record.method} ${record.url} -> ${record.httpStatus ?: record.error}")
+}
+```
+
+A record holds the method, the URL, the request body, the HTTP status, the response body (up to 1 MB), the error when no answer arrived, and the duration. It holds them as they are, including the user's e-mail, phone and ids and the api key in the URL: do not ship an observer that stores or uploads it. `setRequestObserver(null)` removes the observer.
+
+### Starting over as a new user
+
+`SegmentifyManager.resetIdentity()` forgets the stored user id and session id; the SDK asks for new ones and the next events belong to a new, unknown user. It also forgets the banners the user clicked, the push campaign that brought them in and the profile last sent with `identityUser`.
+
+Models take the current ids when they are created, so create the models for the next events after the reset.
+
+### Search
+
+**The search box** (`sendSearchPageView`). The answer's `campaign.instanceId` says which campaign answered: `BEFORE_SEARCH` for an empty or too-short query (last searches, popular products) and `SEARCH` for the results of a query. The SDK reports the impression and the widget view of every answer itself, for that campaign; an app must not send them again.
+
+**A tapped result** (`sendSearchClickView(instanceId, productId)`). The backend counts a search click only for these values of `instanceId`:
+
+| What was tapped | `instanceId` |
+|---|---|
+| A result of a query in the search box | `product` |
+| A product shown before any query | `bs_product` |
+| A result on the results page | the faceted answer's `instanceId` |
+
+The campaign's own id (`SEARCH`, `BEFORE_SEARCH`) is not counted as a click.
+
+**The results page** (`sendFacetedSearchPageView`). Set `trigger` on `SearchFacetedPageModel` to what made the app ask:
+
+| `trigger` | When |
+|---|---|
+| `keyword` (default) | A new search |
+| `filter` | The visitor changed a filter |
+| `order` | The visitor changed the sorting |
+| `page` | Another page of the same results |
+
+The search Insights tables (Popular, No Result, Most Valuable Products) count new searches only: a search sent as `filter` or `page` is left out of them. Up to version 2.2.9 the default was `page`, so an app that never set `trigger` had none of its searches in those tables; with this default they are counted, and its filter changes and further pages should be sent with their own value.
 
 ## License
 

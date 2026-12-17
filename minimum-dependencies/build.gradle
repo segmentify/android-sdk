@@ -1,0 +1,95 @@
+// Not published. Runs the SDK the way a customer's app does (SFY-29145).
+//
+// The published POM lists no dependencies, so an app brings its own Retrofit,
+// OkHttp and Gson. This module takes the SDK without its dependencies and adds
+// the oldest versions the README promises to work with; its tests then drive
+// the SDK's public API end to end on them.
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+// The oldest versions the SDK supports. README.md lists the same lines;
+// checkReadmeDependencies fails when the two differ.
+ext.minimumDependencies = [
+        'com.squareup.retrofit2:retrofit:2.9.0',
+        'com.squareup.retrofit2:converter-gson:2.9.0',
+        'com.squareup.okhttp3:okhttp:3.14.9',
+        'com.squareup.okhttp3:logging-interceptor:3.14.9',
+        'com.google.code.gson:gson:2.8.9',
+]
+
+android {
+    compileSdkVersion 36
+
+    defaultConfig {
+        minSdkVersion 24
+    }
+
+    namespace = 'com.segmentify.minimumdependencies'
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            testLogging {
+                events "failed"
+                exceptionFormat "full"
+            }
+            // The Android runtime Robolectric needs, resolved by the SDK module.
+            dependsOn ':segmentifyandroidsdk:copyRobolectricRuntime'
+            systemProperty 'robolectric.offline', 'true'
+            systemProperty 'robolectric.dependency.dir',
+                    project(':segmentifyandroidsdk').layout.buildDirectory.dir('robolectric-runtime').get().asFile.absolutePath
+        }
+    }
+
+    sourceSets {
+        // The response fixtures of docs/contract.md.
+        test.resources.srcDirs += '../segmentifyandroidsdk/src/test/resources'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    kotlinOptions {
+        jvmTarget = '11'
+    }
+}
+
+dependencies {
+    // The SDK as the published artifact gives it: without its dependencies.
+    testImplementation(project(':segmentifyandroidsdk')) {
+        transitive = false
+    }
+
+    // "strictly": the build fails if anything asks for a newer version, so the
+    // tests cannot run on newer libraries without anyone noticing.
+    minimumDependencies.each { coordinates ->
+        def (group, name, minimum) = coordinates.tokenize(':')
+        testImplementation("$group:$name") {
+            version { strictly minimum }
+        }
+    }
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation('com.squareup.okhttp3:mockwebserver') {
+        version { strictly '3.14.9' }
+    }
+}
+
+tasks.register('checkReadmeDependencies') {
+    description = 'Fails when README.md does not list the minimum versions this module tests.'
+    def readme = rootProject.file('README.md')
+    def expected = minimumDependencies
+    inputs.file(readme)
+    doLast {
+        def text = readme.text
+        def missing = expected.findAll { !text.contains(it) }
+        if (!missing.isEmpty()) {
+            throw new GradleException("README.md does not list these minimum dependencies: ${missing.join(', ')}")
+        }
+        println "README.md lists all ${expected.size()} minimum dependencies."
+    }
+}

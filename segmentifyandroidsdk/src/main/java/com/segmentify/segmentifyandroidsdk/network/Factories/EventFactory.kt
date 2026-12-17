@@ -1,5 +1,6 @@
 package com.segmentify.segmentifyandroidsdk.network.Factories
 
+import com.google.gson.JsonObject
 import com.segmentify.segmentifyandroidsdk.model.*
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedEventResponseModel
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
@@ -69,4 +70,20 @@ interface EventFactory {
         @POST("/add/events/v1.json")
         fun sendFacetedSearchView(@Body pageModel: SearchFacetedPageModel, @Query("apiKey") apiKey : String): Call<SearchFacetedEventResponseModel>
 
+
+        // One request per kind of answer. The body is an event as it was when
+        // the app sent it (EventSnapshot); the methods above take the app's
+        // model itself and are no longer called by the SDK.
+
+        @POST("/add/events/v1.json")
+        fun postForRecommendations(@Body event: JsonObject, @Query("apiKey") apiKey: String): Call<EventResponseModel>
+
+        @POST("/add/events/v1.json")
+        fun post(@Body event: JsonObject, @Query("apiKey") apiKey: String): Call<Any>
+
+        @POST("/add/events/v1.json")
+        fun postForSearch(@Body event: JsonObject, @Query("apiKey") apiKey: String): Call<SearchEventResponseModel>
+
+        @POST("/add/events/v1.json")
+        fun postForFacetedSearch(@Body event: JsonObject, @Query("apiKey") apiKey: String): Call<SearchFacetedEventResponseModel>
 }

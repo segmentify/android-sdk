@@ -9,6 +9,8 @@ class UserModel : SegmentifyObject() {
         var birthDate:String? = null
         var gender:String? = null
         var fullName:String? = null
+        // commons UserOperations reads "phone" (SFY-29151).
+        @SerializedName("phone")
         var mobilePhone:String? = null
         var isRegistered:String? = null
         var isLogin:Boolean? = null

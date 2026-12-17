@@ -22,7 +22,8 @@ class Constant {
         val internalBannerGroupEventName = "INTERNAL_BANNER_GROUP"
         val searchViewEventName = "SEARCH"
         val userTraitsEventName = "USER_TRAITS"
-        val userIdentityEventName = "USER_IDENTITY"
+        // The name the backend reads as an identify. It was sent as USER_IDENTITY up to 2.2.9, which the backend took for a custom event.
+        val userIdentityEventName = "USER_IDENTIFY"
         val userRegisterEventName = "USER_REGISTER"
         val userLoginEventName = "USER_LOGIN"
         val userLogoutEventName = "USER_LOGOUT"
@@ -31,7 +32,8 @@ class Constant {
         val wishlistEventName = "WISHLIST"
 
         //Steps
-        val customerInformationStep = "customer"
+        // commons CheckoutStepValue; "customer" made gandalf reject the whole call (SFY-29151).
+        val customerInformationStep = "customer-info"
         val viewBasketStep = "view-basket"
         val paymentInformationStep = "payment-info"
         val paymentPurchaseStep = "purchase"
