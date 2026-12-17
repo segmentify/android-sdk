@@ -2,7 +2,7 @@
 Segmentify  SDK for sending events and rendering recommendations for android based devices
 
 > **Supports Android 4.4(API Level: 24) and higher devices.**
-> **Current version : 2.2.9*
+> **Current version : 2.4.0**
 
 ## Documentation
 

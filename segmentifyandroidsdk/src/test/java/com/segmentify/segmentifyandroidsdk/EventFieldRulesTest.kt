@@ -3,9 +3,11 @@ package com.segmentify.segmentifyandroidsdk
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.segmentify.segmentifyandroidsdk.controller.EventController
+import com.segmentify.segmentifyandroidsdk.controller.SdkFields
 import com.segmentify.segmentifyandroidsdk.model.BasketModel
 import com.segmentify.segmentifyandroidsdk.model.CheckoutModel
 import com.segmentify.segmentifyandroidsdk.model.UserModel
+import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.EventFieldRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,8 @@ import org.robolectric.shadows.ShadowLog
 class EventFieldRulesTest {
 
     private fun json(model: Any): JsonObject = Gson().toJsonTree(model) as JsonObject
+
+    private val purchase = SdkFields(Constant.checkoutEventName, step = Constant.paymentPurchaseStep)
 
     // Basket step
 
@@ -66,7 +70,7 @@ class EventFieldRulesTest {
         val checkout = CheckoutModel()
         checkout.coupon = "  SAVE10 "
 
-        val event = EventController.checkoutEvent(checkout)
+        val event = EventController.checkoutEvent(checkout, purchase)
 
         assertEquals("SAVE10", event?.body()?.get("coupon")?.asString)
         assertEquals("the app's model was changed", "  SAVE10 ", checkout.coupon)
@@ -77,9 +81,21 @@ class EventFieldRulesTest {
         val checkout = CheckoutModel()
         checkout.coupon = "   "
 
-        val event = EventController.checkoutEvent(checkout)
+        val event = EventController.checkoutEvent(checkout, purchase)
 
         assertFalse(event?.body()?.has("coupon") ?: true)
+    }
+
+    @Test
+    fun aCouponIsSentOnThePurchaseOnly() {
+        val checkout = CheckoutModel()
+        checkout.coupon = "SAVE10"
+
+        for (step in listOf(Constant.viewBasketStep, Constant.customerInformationStep, Constant.paymentInformationStep)) {
+            val event = EventController.checkoutEvent(checkout, SdkFields(Constant.checkoutEventName, step = step))
+            assertFalse("coupon sent on $step", event?.body()?.has("coupon") ?: true)
+        }
+        assertEquals("the app's model was changed", "SAVE10", checkout.coupon)
     }
 
     @Test

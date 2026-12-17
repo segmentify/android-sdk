@@ -201,10 +201,13 @@ internal object EventController {
 
     /**
      * The checkout event with the coupon trimmed; a blank coupon is no coupon, so no "coupon" key is sent
-     * (SFY-28179). The app's model is not changed.
+     * (SFY-28179). The coupon belongs to the purchase only: an app that reuses one model for the earlier
+     * checkout steps does not send it on them, as on iOS. The app's model is not changed.
      */
-    internal fun checkoutEvent(checkoutModel: CheckoutModel, sdk: SdkFields? = null, onError: ((SegmentifyException) -> Unit)? = null): EventSnapshot? =
-            checkoutModel.snapshot(sdk, onError)?.with(COUPON, CheckoutCoupon.normalize(checkoutModel.coupon))
+    internal fun checkoutEvent(checkoutModel: CheckoutModel, sdk: SdkFields? = null, onError: ((SegmentifyException) -> Unit)? = null): EventSnapshot? {
+        val coupon = if (sdk?.step == Constant.paymentPurchaseStep) CheckoutCoupon.normalize(checkoutModel.coupon) else null
+        return checkoutModel.snapshot(sdk, onError)?.with(COUPON, coupon)
+    }
 
     /**
      * The basket event with its step in the form the backend accepts. Null
