@@ -200,18 +200,18 @@ internal object EventController {
     }
 
     /**
-     * The basket event with its step in the form the backend accepts. Null
-     * when it is not a basket step: the event must not be sent, because the
-     * backend would reject the whole call (SFY-29151). The app's model is not
-     * changed.
-     */
-    /**
      * The checkout event with the coupon trimmed; a blank coupon is no coupon, so no "coupon" key is sent
      * (SFY-28179). The app's model is not changed.
      */
     internal fun checkoutEvent(checkoutModel: CheckoutModel, sdk: SdkFields? = null, onError: ((SegmentifyException) -> Unit)? = null): EventSnapshot? =
             checkoutModel.snapshot(sdk, onError)?.with(COUPON, CheckoutCoupon.normalize(checkoutModel.coupon))
 
+    /**
+     * The basket event with its step in the form the backend accepts. Null
+     * when it is not a basket step: the event must not be sent, because the
+     * backend would reject the whole call (SFY-29151). The app's model is not
+     * changed.
+     */
     internal fun basketEvent(basketModel: BasketModel, sdk: SdkFields? = null): EventSnapshot? {
         val event = basketModel.snapshot(sdk) ?: return null
         val step = EventFieldRules.basketStep(event.text(STEP))

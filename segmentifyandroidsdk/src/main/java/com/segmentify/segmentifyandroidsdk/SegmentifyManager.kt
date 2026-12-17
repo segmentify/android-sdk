@@ -928,7 +928,6 @@ object SegmentifyManager {
                 return
             }
         }
-        notificationModel.sdkVersion = PushInteraction.registrationSdkVersion(notificationModel.type)
         PushController.sendNotification(notificationModel)
     }
 
