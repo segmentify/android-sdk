@@ -131,6 +131,39 @@ A record holds the method, the URL, the request body, the HTTP status, the respo
 
 Models take the current ids when they are created, so create the models for the next events after the reset.
 
+### Coupon claim
+
+Engagement campaigns whose coupon comes from a pool (scratch, wheel of fortune, countdown) carry a one-time claim token. The SDK hands these campaigns to a listener, for every event answer that has at least one; the events' own callbacks are unchanged.
+
+```kotlin
+SegmentifyManager.setCouponCampaignListener { campaigns ->
+    // On the main thread. Each CouponCampaign has instanceId, type and claimToken.
+    showCampaign(campaigns.first())
+}
+```
+
+When the user plays the campaign, claim its coupon:
+
+```kotlin
+SegmentifyManager.claimCoupon(campaign.claimToken, campaign.instanceId) { result ->
+    // On the main thread, exactly once.
+    when (result.result) {
+        ClaimCouponResult.WIN -> showCoupon(result.code, result.description, result.couponUrl, result.expiresAt)
+        ClaimCouponResult.LOSE -> showNoLuck()
+        else -> showMessage(result.fallbackText) // UNAVAILABLE: "Offer not available"
+    }
+}
+```
+
+- `result` is `WIN`, `LOSE` or `UNAVAILABLE`. A `WIN` carries `sliceId`, `code`, `couponUrl`, `description` and `expiresAt` (milliseconds since the epoch); the other results carry none of them.
+- Anything that goes wrong (no network, an error answer, a call before `config` or before the SDK has its user id and session id) is `UNAVAILABLE`, and `fallbackText` is then `ClaimCouponResult.OFFER_NOT_AVAILABLE_TEXT` ("Offer not available"); it is null for the other results.
+- An expired token is renewed once on the way; the app does nothing for it.
+- `SegmentifyManager.copyCouponCode(code)` puts a won code on the clipboard.
+- Neither the claim token nor the coupon code is logged, whatever `logStatus` says, and coupon requests are not reported to the request observer.
+- The backend accepts a claim only from the same origin as the events: the `subDomain` given to `config` must be one of the account's domains.
+
+From Java, both callbacks are lambdas: `SegmentifyManager.INSTANCE.claimCoupon(token, instanceId, result -> { ... })`.
+
 ### Search
 
 **The search box** (`sendSearchPageView`). The answer's `campaign.instanceId` says which campaign answered: `BEFORE_SEARCH` for an empty or too-short query (last searches, popular products) and `SEARCH` for the results of a query. The SDK reports the impression and the widget view of every answer itself, for that campaign; an app must not send them again.
