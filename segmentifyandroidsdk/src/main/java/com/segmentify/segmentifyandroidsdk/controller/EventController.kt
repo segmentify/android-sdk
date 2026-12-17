@@ -12,6 +12,7 @@ import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
 import com.segmentify.segmentifyandroidsdk.utils.EventFieldRules
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
 import com.segmentify.segmentifyandroidsdk.utils.Constant
+import com.segmentify.segmentifyandroidsdk.utils.CheckoutCoupon
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
@@ -162,7 +163,7 @@ internal object EventController {
     }
 
     fun sendCheckout(checkoutModel: CheckoutModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
-        sendForRecommendations(checkoutModel.snapshot(sdk) { segmentifyCallback.onError(it) }, segmentifyCallback)
+        sendForRecommendations(checkoutEvent(checkoutModel, sdk) { segmentifyCallback.onError(it) }, segmentifyCallback)
     }
 
     fun sendSearchView(pageModel: SearchPageModel, sdk: SdkFields?, segmentifyCallback: SegmentifyCallback<SearchResponseModel>) {
@@ -196,6 +197,16 @@ internal object EventController {
 
     fun reformatSearchFacetedResponse(response: SearchFacetedEventResponseModel): SearchFacetedResponseModel {
         return response.search?.firstOrNull()?.firstOrNull() ?: SearchFacetedResponseModel()
+    }
+
+    /**
+     * The checkout event with the coupon trimmed; a blank coupon is no coupon, so no "coupon" key is sent
+     * (SFY-28179). The coupon belongs to the purchase only: an app that reuses one model for the earlier
+     * checkout steps does not send it on them, as on iOS. The app's model is not changed.
+     */
+    internal fun checkoutEvent(checkoutModel: CheckoutModel, sdk: SdkFields? = null, onError: ((SegmentifyException) -> Unit)? = null): EventSnapshot? {
+        val coupon = if (sdk?.step == Constant.paymentPurchaseStep) CheckoutCoupon.normalize(checkoutModel.coupon) else null
+        return checkoutModel.snapshot(sdk, onError)?.with(COUPON, coupon)
     }
 
     /**
@@ -242,11 +253,16 @@ internal object EventController {
 
     // Names of the JSON fields the rules above read and write.
     private const val STEP = EventSnapshot.STEP
+    private const val COUPON = "coupon"
     private const val BIRTH_DATE = "birthDate"
     private const val IS_REGISTERED = "isRegistered"
 
     fun sendAddOrRemoveBasket(basketModel: BasketModel, sdk: SdkFields?) {
         sendOnly(basketEvent(basketModel, sdk))
+    }
+
+    fun sendWishlist(wishlistModel: WishlistModel, sdk: SdkFields?) {
+        sendOnly(wishlistModel.snapshot(sdk))
     }
 
     fun sendUserOperation(userModel: UserModel, sdk: SdkFields?) {

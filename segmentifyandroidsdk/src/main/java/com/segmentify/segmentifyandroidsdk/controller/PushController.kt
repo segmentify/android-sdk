@@ -7,6 +7,7 @@ import com.segmentify.segmentifyandroidsdk.model.NotificationModel
 import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
 import com.segmentify.segmentifyandroidsdk.network.Factories.PushFactory
 import com.segmentify.segmentifyandroidsdk.network.NetworkCallback
+import com.segmentify.segmentifyandroidsdk.utils.PushInteraction
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
 import okhttp3.ResponseBody
 import retrofit2.Call
@@ -15,6 +16,8 @@ import retrofit2.Call
 internal object PushController {
 
     private val gson = Gson()
+
+    private const val SDK_VERSION = "sdkVersion"
 
     /**
      * The notification as the app's model holds it now. A push request that
@@ -26,6 +29,14 @@ internal object PushController {
 
     fun sendNotification(notificationModel: NotificationModel) {
         val notification = snapshot(notificationModel)
+        // The SDK version goes only on a registration (SFY-24751), and on what is
+        // sent: the app's model is not written to (SFY-28805).
+        val sdkVersion = PushInteraction.registrationSdkVersion(notificationModel.type)
+        if (sdkVersion == null) {
+            notification.remove(SDK_VERSION)
+        } else {
+            notification.addProperty(SDK_VERSION, sdkVersion)
+        }
         send("notification model") { push, apiKey -> push.postSubscription(notification, apiKey) }
     }
 

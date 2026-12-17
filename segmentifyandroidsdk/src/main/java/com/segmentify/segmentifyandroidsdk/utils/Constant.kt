@@ -29,6 +29,7 @@ class Constant {
         val userLogoutEventName = "USER_LOGOUT"
         val userSubscribeEventName = "USER_SUBSCRIBE"
         val userUnsubscribeEventName = "USER_UNSUBSCRIBE"
+        val wishlistEventName = "WISHLIST"
 
         //Steps
         // commons CheckoutStepValue; "customer" made gandalf reject the whole call (SFY-29151).
@@ -44,10 +45,15 @@ class Constant {
         val impressionStep = "impression"
         val widgetViewStep = "widget-view"
         val clickStep = "click"
+        val pushStep = "push"
         val bannerImpressionStep = "impression"
         val bannerClickStep = "click"
         val bannerUpdateStep = "update"
         val searchStep = "search"
+        val wishlistAddStep = "add"
+        val wishlistRemoveStep = "remove"
+        val wishlistDetailStep = "detail"
+        val wishlistViewFavoritesStep = "view-favorites"
 
         //Custom
         val sessionKeepSecond = 86400

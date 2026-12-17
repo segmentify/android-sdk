@@ -73,4 +73,36 @@ class CdpConsentTest {
         assertNull(payload.whatsappConsent)
         assertNull(payload.smsConsent)
     }
+
+    @Test
+    fun payloadWithOnlyTagsIsSent() {
+        val result = CdpConsent.withConsentDefaults(CdpEventsPayload(tags = listOf("VIP")))
+
+        assertEquals(listOf("VIP"), result?.tags)
+    }
+
+    @Test
+    fun payloadWithOnlyTagsRemoveIsSent() {
+        val result = CdpConsent.withConsentDefaults(CdpEventsPayload(tagsRemove = listOf("Churn risk")))
+
+        assertEquals(listOf("Churn risk"), result?.tagsRemove)
+    }
+
+    @Test
+    fun tagListsAreCopiedFromTheCaller() {
+        val tags = mutableListOf("VIP")
+        val tagsRemove = mutableListOf("Churn risk")
+
+        val result = CdpConsent.withConsentDefaults(CdpEventsPayload(tags = tags, tagsRemove = tagsRemove))
+        tags.add("Newsletter")
+        tagsRemove.clear()
+
+        assertEquals(listOf("VIP"), result?.tags)
+        assertEquals(listOf("Churn risk"), result?.tagsRemove)
+    }
+
+    @Test
+    fun payloadWithOnlyEmptyTagListsReturnsNull() {
+        assertNull(CdpConsent.withConsentDefaults(CdpEventsPayload(tags = emptyList(), tagsRemove = emptyList())))
+    }
 }

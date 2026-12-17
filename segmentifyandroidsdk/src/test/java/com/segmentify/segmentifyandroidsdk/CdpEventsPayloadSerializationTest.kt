@@ -68,4 +68,27 @@ class CdpEventsPayloadSerializationTest {
         assertTrue(json.has("custom"))
         assertEquals("gold", json.getAsJsonObject("custom").get("loyalty_level").asString)
     }
+
+    @Test
+    fun tagsSerializeAsTopLevelArrays() {
+        val json = toJson(
+            CdpEventsPayload(
+                email = "user@example.com",
+                tags = listOf("VIP", "Newsletter"),
+                tagsRemove = listOf("Churn risk")
+            )
+        )
+
+        assertEquals(listOf("VIP", "Newsletter"), json.getAsJsonArray("tags").map { it.asString })
+        assertEquals(listOf("Churn risk"), json.getAsJsonArray("tagsRemove").map { it.asString })
+        assertFalse(json.has("custom"))
+    }
+
+    @Test
+    fun absentTagsAreOmitted() {
+        val json = toJson(CdpEventsPayload(email = "user@example.com"))
+
+        assertFalse(json.has("tags"))
+        assertFalse(json.has("tagsRemove"))
+    }
 }

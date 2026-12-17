@@ -533,6 +533,22 @@ class FirstLaunchWiringTest {
     }
 
     @Test
+    fun aPushRegistrationSendsTheSdkVersionWithoutWritingItToTheAppsModel() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+        val notification = NotificationModel()
+        notification.type = NotificationType.PERMISSION_INFO
+        notification.deviceToken = "registration-token"
+
+        SegmentifyManager.sendNotification(notification)
+
+        await("the registration: $events") { pushRequests().any { it.get("deviceToken").asString == "registration-token" } }
+        val sent = pushRequests().single { it.get("deviceToken").asString == "registration-token" }
+        assertEquals(BuildConfig.SDK_VERSION, sent.get("sdkVersion").asString)
+        assertEquals(null, notification.sdkVersion)
+    }
+
+    @Test
     fun aNotificationInteractionSentAgainCarriesWhatItHeldWhenTheAppSentIt() {
         configure()
         SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
@@ -566,8 +582,10 @@ class FirstLaunchWiringTest {
         await("the push interaction and the click event of $instanceId: $events") { requestsFor(instanceId).size == 2 }
     }
 
+    // The click goes out as an interaction of type "push", not "click", so the
+    // panel can tell push clicks apart (SFY-24163).
     @Test
-    fun aClickedNotificationIsReportedToPushAndCountedAsAClickOnItsCampaign() {
+    fun aClickedNotificationIsReportedToPushAndAsAPushInteractionOnItsCampaign() {
         configure()
         SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
 
@@ -577,8 +595,23 @@ class FirstLaunchWiringTest {
         val push = requestsFor("push-9").single { it.has("deviceToken") }
         assertEquals("CLICK", push.get("type").asString)
         val click = requestsFor("push-9").single { it.get("name")?.asString == "INTERACTION" }
-        assertEquals("click", click.get("type").asString)
+        assertEquals("push", click.get("type").asString)
         assertEquals("push-9", click.get("interactionId").asString)
+    }
+
+    @Test
+    fun aClickedNotificationWithItsOwnInteractionIdSendsThatId() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+        val notification = clicked("push-11")
+        notification.interactionId = "variant-2"
+
+        SegmentifyManager.sendNotificationInteraction(notification)
+
+        awaitPushAndClick("push-11")
+        val click = requestsFor("push-11").single { it.get("name")?.asString == "INTERACTION" }
+        assertEquals("push", click.get("type").asString)
+        assertEquals("variant-2", click.get("interactionId").asString)
     }
 
     @Test

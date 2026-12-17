@@ -11,5 +11,7 @@ data class CdpEventsPayload(
     var whatsappConsent: Consent? = null,
     var smsConsent: Consent? = null,
     var fullName: String? = null,
-    var custom: Map<String, Any?>? = null
+    var custom: Map<String, Any?>? = null,
+    var tags: List<String>? = null,
+    var tagsRemove: List<String>? = null
 )

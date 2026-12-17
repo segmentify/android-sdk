@@ -12,12 +12,15 @@ import com.segmentify.segmentifyandroidsdk.network.ConnectionManager
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyUserAgent
 import com.segmentify.segmentifyandroidsdk.utils.CdpConsent
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
+import com.segmentify.segmentifyandroidsdk.utils.CheckoutCoupon
 import com.segmentify.segmentifyandroidsdk.utils.ClientPreferences
 import com.segmentify.segmentifyandroidsdk.utils.Constant
+import com.segmentify.segmentifyandroidsdk.utils.PushInteraction
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyLogger
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
+import com.segmentify.segmentifyandroidsdk.utils.WishlistValidation
 import java.util.*
 
 
@@ -590,6 +593,42 @@ object SegmentifyManager {
         EventController.sendAddOrRemoveBasket(basketModel, SdkFields(Constant.basketOperationsEventName, activeBanners = clickedBanners))
     }
 
+    fun sendWishlist(wishlistModel: WishlistModel) {
+        val error = WishlistValidation.findError(wishlistModel.step, wishlistModel.productId, wishlistModel.favoritesList)
+        if (error != null) {
+            SegmentifyLogger.printErrorLog(error)
+            return
+        }
+
+        EventController.sendWishlist(wishlistModel, SdkFields(Constant.wishlistEventName, activeBanners = clickedBanners))
+    }
+
+    fun sendWishlistAdd(productId: String) {
+        sendWishlistProductStep(Constant.wishlistAddStep, productId)
+    }
+
+    fun sendWishlistRemove(productId: String) {
+        sendWishlistProductStep(Constant.wishlistRemoveStep, productId)
+    }
+
+    fun sendWishlistDetail(productId: String) {
+        sendWishlistProductStep(Constant.wishlistDetailStep, productId)
+    }
+
+    fun sendWishlistViewFavorites(favoritesList: List<String>) {
+        val wishlistModel = WishlistModel()
+        wishlistModel.step = Constant.wishlistViewFavoritesStep
+        wishlistModel.favoritesList = favoritesList
+        sendWishlist(wishlistModel)
+    }
+
+    private fun sendWishlistProductStep(step: String, productId: String) {
+        val wishlistModel = WishlistModel()
+        wishlistModel.step = step
+        wishlistModel.productId = productId
+        sendWishlist(wishlistModel)
+    }
+
     fun sendPurchase(checkoutModel: CheckoutModel, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
 
         if (checkoutModel.totalPrice == null) {
@@ -614,10 +653,15 @@ object SegmentifyManager {
     }
 
     fun sendPurchase(totalPrice: Double, productList: ArrayList<ProductModel>, orderNo: String?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
+        sendPurchase(totalPrice, productList, orderNo, null, segmentifyCallback)
+    }
+
+    fun sendPurchase(totalPrice: Double, productList: ArrayList<ProductModel>, orderNo: String?, coupon: String?, segmentifyCallback: SegmentifyCallback<ArrayList<RecommendationModel>>) {
         var checkoutModel = CheckoutModel()
         checkoutModel.totalPrice = totalPrice
         checkoutModel.productList = productList
         checkoutModel.orderNo = orderNo
+        checkoutModel.coupon = CheckoutCoupon.normalize(coupon)
 
         EventController.sendCheckout(checkoutModel, SdkFields(Constant.checkoutEventName, step = Constant.paymentPurchaseStep, activeBanners = clickedBanners), object : SegmentifyCallback<ArrayList<RecommendationModel>> {
             override fun onDataLoaded(data: ArrayList<RecommendationModel>) {
@@ -694,6 +738,14 @@ object SegmentifyManager {
 
 
         EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.clickStep))
+    }
+
+    private fun sendPushClick(instanceId: String, interactionId: String) {
+        val interactionModel = InteractionModel()
+        interactionModel.instanceId = instanceId
+        interactionModel.interactionId = interactionId
+
+        EventController.sendInteractionEvent(interactionModel, SdkFields(Constant.interactionEventName, type = Constant.pushStep))
     }
 
     fun sendSearchClickView(instanceId: String, interactionId: String) {
@@ -879,6 +931,21 @@ object SegmentifyManager {
         PushController.sendNotification(notificationModel)
     }
 
+    fun handlePushReceived(payload: SegmentifyPushPayload) {
+        PushInteraction.onPushReceived(payload, ::sendPushInteraction)
+    }
+
+    fun handlePushClicked(payload: SegmentifyPushPayload) {
+        PushInteraction.onPushClicked(payload, ::sendPushInteraction)
+    }
+
+    private fun sendPushInteraction(type: NotificationType, instanceId: String) {
+        val notificationModel = NotificationModel()
+        notificationModel.type = type
+        notificationModel.instanceId = instanceId
+        sendNotificationInteraction(notificationModel)
+    }
+
 
     fun sendNotificationInteraction(notificationModel: NotificationModel) {
 
@@ -896,7 +963,7 @@ object SegmentifyManager {
                 return
             }
             clientPreferences?.setPushCampaignId(instanceId)
-            sendClickView(instanceId, instanceId)
+            sendPushClick(instanceId, PushInteraction.resolveInteractionId(instanceId, notificationModel.interactionId))
         }
         PushController.sendNotificationInteraction(notificationModel)
     }
