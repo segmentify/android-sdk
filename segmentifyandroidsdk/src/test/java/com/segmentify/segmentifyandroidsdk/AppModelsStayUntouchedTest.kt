@@ -19,6 +19,7 @@ import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedPageModel
 import com.segmentify.segmentifyandroidsdk.model.faceted.SearchFacetedResponseModel
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyObject
 import com.segmentify.segmentifyandroidsdk.model.UserModel
+import com.segmentify.segmentifyandroidsdk.model.WishlistModel
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
 import okhttp3.mockwebserver.Dispatcher
@@ -246,6 +247,35 @@ class AppModelsStayUntouchedTest {
         val body = sent(checkout(), "purchase-banners") { SegmentifyManager.sendPurchase(it, recommendations) }
 
         assertEquals("hero", body.getAsJsonArray("activeBanners")[0].asJsonObject.text("group"))
+    }
+
+    // The fork's wishlist event (SFY-25393), sent through the shared queue since the upstream merge (SFY-28188).
+    @Test
+    fun wishlistCarriesItsStepAndTheClickedBanners() {
+        SegmentifyManager.sendBannerClickEvent(banner())
+        val wishlist = WishlistModel()
+        wishlist.step = "add"
+        wishlist.productId = "p1"
+
+        val body = sent(wishlist, "wishlist") { SegmentifyManager.sendWishlist(it) }
+
+        assertEquals("WISHLIST", body.text("name"))
+        assertEquals("add", body.text("step"))
+        assertEquals("p1", body.text("productId"))
+        assertEquals("hero", body.getAsJsonArray("activeBanners")[0].asJsonObject.text("group"))
+    }
+
+    @Test
+    fun wishlistViewFavoritesSendsTheList() {
+        val wishlist = WishlistModel()
+        wishlist.step = "view-favorites"
+        wishlist.favoritesList = listOf("p1", "p2")
+
+        val body = sent(wishlist, "wishlist-favorites") { SegmentifyManager.sendWishlist(it) }
+
+        assertEquals("WISHLIST", body.text("name"))
+        assertEquals("view-favorites", body.text("step"))
+        assertEquals(listOf("p1", "p2"), body.getAsJsonArray("favoritesList").map { it.asString })
     }
 
     @Test
