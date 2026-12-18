@@ -117,15 +117,26 @@ class CouponsTest {
     }
 
     @Test
-    fun aNewerTokenForTheSameCampaignCanBePlayed() {
+    fun aCampaignIsPlayedOnceEvenWithANewerToken() {
         coupons.receive(listOf(wheel))
         coupons.play("eng_wheel")
         events.answer("eng_wheel", ClaimCouponResult(ClaimCouponResult.LOSE))
 
         coupons.receive(listOf(wheel.copy(claimToken = "token-wheel-2")))
 
+        assertFalse(coupons.canPlay("eng_wheel"))
+        assertFalse(coupons.play("eng_wheel"))
+        assertEquals(ClaimState.Lost, coupons.state("eng_wheel"))
+        assertEquals(listOf("CLAIM eng_wheel token-wheel"), events.sent)
+    }
+
+    @Test
+    fun aNewerTokenOfACampaignNotPlayedYetIsTheOneClaimed() {
+        coupons.receive(listOf(wheel))
+        coupons.receive(listOf(wheel.copy(claimToken = "token-wheel-2")))
+
         assertTrue(coupons.play("eng_wheel"))
-        assertEquals(listOf("CLAIM eng_wheel token-wheel", "CLAIM eng_wheel token-wheel-2"), events.sent)
+        assertEquals(listOf("CLAIM eng_wheel token-wheel-2"), events.sent)
     }
 
     @Test

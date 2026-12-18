@@ -70,7 +70,7 @@ private fun CouponCampaignView(coupons: Coupons, campaign: CouponCampaign, state
             ClaimState.Lost -> Text("No luck this time", modifier = Modifier.padding(top = 8.dp))
             is ClaimState.Unavailable -> Text(state.text, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
         }
-        // Read during composition, so it follows the claim and a newer token.
+        // Read during composition, so it follows the claim.
         if (coupons.canPlay(id)) {
             Button(onClick = { coupons.play(id) }, modifier = Modifier.padding(top = 8.dp).testTag("play-$id")) { Text("Play") }
         }

@@ -44,15 +44,14 @@ sealed interface ClaimState {
  * the basket (SFY-28188).
  *
  * The SDK hands the campaigns of every event answer to [receive]. A claim
- * token is single use: it is spent when the campaign is played, so a second
- * tap while the claim is on its way, or a tap after the answer, claims
- * nothing. Only a newer token for the same campaign can be played again.
+ * token is single use, and a campaign is played once, as in the iOS and
+ * React Native demos: a second tap while the claim is on its way, a tap
+ * after the answer, or a newer token for the same campaign claims nothing.
  * Called on the main thread only, as the SDK's listener and callbacks are.
  */
 class Coupons(private val events: CouponEvents) {
     private val received = MutableStateFlow<List<CouponCampaign>>(emptyList())
     private val claims = MutableStateFlow<Map<String, ClaimState>>(emptyMap())
-    private val spentTokens = mutableSetOf<String>()
 
     /** The latest campaigns, newest first, one per instanceId. */
     val campaigns: StateFlow<List<CouponCampaign>> = received
@@ -60,7 +59,7 @@ class Coupons(private val events: CouponEvents) {
     /** The claim of each campaign that was played, by instanceId. */
     val states: StateFlow<Map<String, ClaimState>> = claims
 
-    /** The campaigns of one event answer. A campaign seen before moves to the top with its newer token. */
+    /** The campaigns of one event answer. A campaign seen before moves to the top with its newer token, and keeps its claim. */
     fun receive(campaigns: List<CouponCampaign>) {
         val fresh = campaigns.distinctBy { it.instanceId }
         val ids = fresh.map { it.instanceId }.toSet()
@@ -69,10 +68,9 @@ class Coupons(private val events: CouponEvents) {
 
     fun state(instanceId: String): ClaimState = claims.value[instanceId] ?: ClaimState.Idle
 
-    /** Whether [instanceId] can be played now: its token was never used and no claim of it is on its way. */
+    /** Whether [instanceId] can be played now: it is listed and was never played. */
     fun canPlay(instanceId: String): Boolean {
-        val campaign = find(instanceId) ?: return false
-        return state(instanceId) != ClaimState.Claiming && campaign.claimToken !in spentTokens
+        return find(instanceId) != null && state(instanceId) == ClaimState.Idle
     }
 
     /** Claims the coupon of [instanceId]. Returns false, and sends nothing, when it cannot be played. */
@@ -81,7 +79,6 @@ class Coupons(private val events: CouponEvents) {
         if (campaign == null || !canPlay(instanceId)) {
             return false
         }
-        spentTokens += campaign.claimToken
         claims.update { it + (instanceId to ClaimState.Claiming) }
         events.claimCoupon(campaign.claimToken, instanceId) { result ->
             claims.update { it + (instanceId to stateOf(result)) }
@@ -99,7 +96,6 @@ class Coupons(private val events: CouponEvents) {
     fun clear() {
         received.value = emptyList()
         claims.value = emptyMap()
-        spentTokens.clear()
     }
 
     private fun find(instanceId: String) = received.value.firstOrNull { it.instanceId == instanceId }
