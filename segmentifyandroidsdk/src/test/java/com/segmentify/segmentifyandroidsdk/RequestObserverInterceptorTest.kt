@@ -1,15 +1,19 @@
 package com.segmentify.segmentifyandroidsdk
 
 import com.segmentify.segmentifyandroidsdk.network.RequestObserverInterceptor
+import com.segmentify.segmentifyandroidsdk.network.redactClaimTokens
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestRecord
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -121,5 +125,37 @@ class RequestObserverInterceptorTest {
         assertEquals("GET", records.single().method)
         assertNull(records.single().requestBody)
         assertTrue(records.single().url.endsWith("/get/key?count=2"))
+    }
+
+    // Coupon claim tokens (SFY-28188).
+
+    private fun answering(body: String) = Interceptor { chain ->
+        Response.Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(body.toResponseBody("application/json".toMediaType()))
+            .build()
+    }
+
+    @Test
+    fun theObserverGetsAnEventAnswerWithItsClaimTokensMaskedAndTheSdkReadsThemAsTheyCame() {
+        val answer = "{\"campaigns\":[[{\"instanceId\":\"wof-1\",\"claimToken\":\"secret-token-1\"}]]}"
+        val response = client(SegmentifyRequestObserver { records.add(it) }, answering(answer)).newCall(event).execute()
+
+        assertEquals(answer, response.body?.string())
+        val observed = records.single().responseBody.orEmpty()
+        assertFalse("a claim token reached the observer: $observed", observed.contains("secret"))
+        assertTrue(observed.contains("\"instanceId\":\"wof-1\""))
+        assertTrue(observed.contains("\"claimToken\":\"<redacted>\""))
+    }
+
+    @Test
+    fun aClaimTokenCutOffAtTheEndOfAnObservedBodyIsMaskedToo() {
+        val cut = "{\"campaigns\":[[{\"instanceId\":\"wof-1\",\"claimToken\":\"secret-tok"
+
+        assertEquals("{\"campaigns\":[[{\"instanceId\":\"wof-1\",\"claimToken\":\"<redacted>\"", redactClaimTokens(cut))
+        assertFalse(redactClaimTokens("{\"claimToken\":\"secret\\").contains("secret"))
     }
 }

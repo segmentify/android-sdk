@@ -123,13 +123,48 @@ SegmentifyManager.setRequestObserver { record ->
 }
 ```
 
-A record holds the method, the URL, the request body, the HTTP status, the response body (up to 1 MB), the error when no answer arrived, and the duration. It holds them as they are, including the user's e-mail, phone and ids and the api key in the URL: do not ship an observer that stores or uploads it. `setRequestObserver(null)` removes the observer.
+A record holds the method, the URL, the request body, the HTTP status, the response body (up to 1 MB), the error when no answer arrived, and the duration. It holds them as they are, including the user's e-mail, phone and ids and the api key in the URL, except coupon claim tokens, which are masked as `<redacted>`: do not ship an observer that stores or uploads it. `setRequestObserver(null)` removes the observer.
 
 ### Starting over as a new user
 
 `SegmentifyManager.resetIdentity()` forgets the stored user id and session id; the SDK asks for new ones and the next events belong to a new, unknown user. It also forgets the banners the user clicked, the push campaign that brought them in and the profile last sent with `identityUser`.
 
 Models take the current ids when they are created, so create the models for the next events after the reset.
+
+### Coupon claim
+
+Engagement campaigns whose coupon comes from a pool (scratch, wheel of fortune, countdown) carry a one-time claim token. The SDK hands these campaigns to a listener, for every event answer that has at least one; the events' own callbacks are unchanged.
+
+```kotlin
+SegmentifyManager.setCouponCampaignListener { campaigns ->
+    // On the main thread. Each CouponCampaign has instanceId, type and claimToken.
+    showCampaign(campaigns.first())
+}
+```
+
+When the user plays the campaign, claim its coupon:
+
+```kotlin
+SegmentifyManager.claimCoupon(campaign.claimToken, campaign.instanceId) { result ->
+    // On the main thread, exactly once.
+    when (result.result) {
+        ClaimCouponResult.WIN -> showCoupon(result.code, result.description, result.couponUrl, result.expiresAt)
+        ClaimCouponResult.LOSE -> showNoLuck()
+        else -> showMessage(result.fallbackText) // UNAVAILABLE: "Offer not available"
+    }
+}
+```
+
+- `result` is `WIN`, `LOSE` or `UNAVAILABLE`. A `WIN` carries `sliceId`, `code`, `couponUrl`, `description` and `expiresAt` (milliseconds since the epoch); the other results carry none of them.
+- Anything that goes wrong (no network, an error answer, a call before `config` or before the SDK has its user id and session id) is `UNAVAILABLE`, and `fallbackText` is then `ClaimCouponResult.OFFER_NOT_AVAILABLE_TEXT` ("Offer not available"); it is null for the other results.
+- An expired token is renewed once on the way; the app does nothing for it.
+- `SegmentifyManager.copyCouponCode(code)` puts a won code on the clipboard.
+- Neither the claim token nor the coupon code is logged, whatever `logStatus` says, coupon requests are not reported to the request observer, and the request observer gets every `claimToken` of an event answer as `<redacted>`.
+- The backend accepts a claim only from the same origin as the events: the `subDomain` given to `config` must be one of the account's domains.
+
+From Java, both callbacks are lambdas: `SegmentifyManager.INSTANCE.claimCoupon(token, instanceId, result -> { ... })`.
+
+**In the demo app.** `DemoApp` registers the listener once, through `Sdk.listenForCoupons()`, before `config`. `app/src/main/java/com/segmentify/demo/coupon/Coupons.kt` keeps the latest campaigns, one per `instanceId`, newest first, and the claim of each: a campaign is played once, so a second tap, a tap after the answer or a newer token for the same campaign claims nothing (as in the iOS and React Native demos). `ui/CouponScreens.kt` is the Coupons screen, opened from the Account tab: each campaign with its `instanceId` and type (never its token), a Play button, and then the coupon with its description, expiry date, link and a Copy code button, "No luck this time" or the `fallbackText`. `Sdk.kt` makes the SDK calls and writes only the campaign and the result to the Developer drawer, never the token or the code. To try it, the playground account needs an active engagement campaign (scratch, wheel or countdown) linked to a coupon pool, and its domains must include the `subDomain` the demo gives to `config` (`DemoConfig.DOMAIN`); open a few pages, then the Coupons screen. The tests are `app/src/test/java/com/segmentify/demo/CouponsTest.kt`, with `FakeCouponEvents.kt` in place of the SDK.
 
 ### Search
 

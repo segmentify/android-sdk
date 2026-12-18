@@ -4,6 +4,8 @@ import com.segmentify.demo.account.Account
 import com.segmentify.demo.account.AccountEvents
 import com.segmentify.demo.account.ConsentChannel
 import com.segmentify.demo.account.Profile
+import com.segmentify.demo.coupon.CouponEvents
+import com.segmentify.demo.coupon.Coupons
 import com.segmentify.demo.devtools.RequestLog
 import com.segmentify.demo.devtools.SdkLog
 import com.segmentify.demo.search.FacetedResults
@@ -25,6 +27,7 @@ import com.segmentify.segmentifyandroidsdk.model.BasketModel
 import com.segmentify.segmentifyandroidsdk.model.CdpEventsPayload
 import com.segmentify.segmentifyandroidsdk.model.Channel
 import com.segmentify.segmentifyandroidsdk.model.CheckoutModel
+import com.segmentify.segmentifyandroidsdk.model.ClaimCouponResult
 import com.segmentify.segmentifyandroidsdk.model.Consent
 import com.segmentify.segmentifyandroidsdk.model.PageModel
 import com.segmentify.segmentifyandroidsdk.model.ProductModel
@@ -50,7 +53,7 @@ import kotlinx.coroutines.flow.update
  * [log], so the developer drawer shows what a screen asked the SDK to do and
  * what came back.
  */
-object Sdk : ShopEvents, SearchEvents, AccountEvents {
+object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents {
     val log = SdkLog()
 
     /** The SDK's HTTP requests, once [observeRequests] has been called. */
@@ -65,6 +68,9 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents {
     /** The account the screens use: its events go to the SDK. */
     val account = Account(this)
 
+    /** The coupon campaigns of event answers, once [listenForCoupons] has been called; claims go to the SDK. */
+    val coupons = Coupons(this)
+
     val userId: String get() = SegmentifyManager.clientPreferences?.getUserId().orEmpty()
     val sessionId: String get() = SegmentifyManager.clientPreferences?.getSessionId().orEmpty()
 
@@ -73,11 +79,17 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents {
         SegmentifyManager.setRequestObserver { requests.add(it) }
     }
 
+    /** Sends the coupon campaigns of every event answer to [coupons] (SFY-28188). Their tokens are not logged. */
+    fun listenForCoupons() {
+        SegmentifyManager.setCouponCampaignListener { coupons.receive(it) }
+    }
+
     /** Makes the SDK forget its user, signs the demo's user out without an event and empties the basket and both logs: the app continues as a new visitor. */
     fun startOver() {
         SegmentifyManager.resetIdentity()
         shop.basket.clear()
         account.clear()
+        coupons.clear()
         log.clear()
         requests.clear()
         resets.update { it + 1 }
@@ -292,6 +304,22 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents {
         SegmentifyManager.sendUserLogout(null, profile.email)
         log.sent("CDP logout")
         SegmentifyManager.logoutUser(profile.asCdp())
+    }
+
+    // Coupons of pool-linked engagement campaigns (SFY-28188).
+    // The log gets the campaign and the result only: never the claim token or the coupon code.
+
+    override fun claimCoupon(token: String, instanceId: String, onResult: (ClaimCouponResult) -> Unit) {
+        val call = log.started("Claim coupon", instanceId)
+        SegmentifyManager.claimCoupon(token, instanceId) { result ->
+            log.answered(call, result.result)
+            onResult(result)
+        }
+    }
+
+    override fun copyCouponCode(code: String) {
+        log.sent("Copy coupon code")
+        SegmentifyManager.copyCouponCode(code)
     }
 
     /** The demo's switches are about marketing messages. */

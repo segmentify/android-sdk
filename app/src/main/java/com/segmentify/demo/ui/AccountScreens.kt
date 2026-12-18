@@ -30,9 +30,12 @@ import com.segmentify.demo.account.Account
 import com.segmentify.demo.account.ConsentChannel
 import com.segmentify.demo.account.Profile
 
-/** Screen 9: register or sign in; once signed in, the profile, sign out and what sits under Account. */
+/**
+ * Screen 9: register or sign in; once signed in, the profile, sign out and what sits under Account.
+ * The coupons need no sign-in, so they are open from both states (SFY-28188).
+ */
 @Composable
-fun AccountScreen(account: Account, onConsent: () -> Unit) {
+fun AccountScreen(account: Account, onConsent: () -> Unit, onCoupons: () -> Unit) {
     val profile by account.profile.collectAsState()
 
     val signedIn = profile
@@ -44,6 +47,8 @@ fun AccountScreen(account: Account, onConsent: () -> Unit) {
             } else {
                 SignedIn(account, signedIn, onConsent)
             }
+            HorizontalDivider(Modifier.padding(top = 12.dp))
+            TextButton(onClick = onCoupons) { Text("Coupons") }
         }
     }
 }
