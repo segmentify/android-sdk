@@ -55,7 +55,8 @@ data class SegmentifyPushPayload(
      * `actions[n]` and `actionUrls[n]` belong to the same button (the backend
      * builds both lists from the same complete buttons), so a button's id is
      * its position, `action0` or `action1`, as the iOS categories number them.
-     * A button without a title is left out; the other keeps its id.
+     * A button without a title is left out; the other keeps its id. An item of
+     * `actions` without an `action` name keeps its position too (see `from`).
      */
     val buttons: List<SegmentifyPushButton>
         get() = actions.take(ACTION_IDS.size).mapIndexedNotNull { index, action ->
@@ -87,7 +88,7 @@ data class SegmentifyPushPayload(
                 apiKey = value("apiKey"),
                 dataCenterUrl = value("dataCenterUrl"),
                 userId = value("userId"),
-                actions = parseArray(value("actions")).mapNotNull { toAction(it) },
+                actions = parseArray(value("actions")).mapIndexedNotNull { index, item -> toAction(item, index) },
                 actionUrls = parseArray(value("actionUrls")).map { toUrl(it) ?: "" }
             )
         }
@@ -109,13 +110,19 @@ data class SegmentifyPushPayload(
             return element.asString.takeIf { it.isNotBlank() }
         }
 
-        private fun toAction(element: JsonElement): SegmentifyPushAction? {
+        /**
+         * An item without an `action` name is kept and named by its position
+         * (`action0`, `action1`, …): the backend does not require the name, and
+         * dropping the item would put the next button on its tracked link
+         * (`actionUrls[n]`).
+         */
+        private fun toAction(element: JsonElement, index: Int): SegmentifyPushAction? {
             if (!element.isJsonObject) return null
             val item = element.asJsonObject
             fun value(key: String): String? =
                 item.get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
 
-            val action = value("action") ?: return null
+            val action = value("action") ?: "action$index"
             return SegmentifyPushAction(
                 action = action,
                 title = value("title") ?: "",

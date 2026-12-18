@@ -128,11 +128,17 @@ class PushInteractionTest {
     }
 
     @Test
-    fun anIdThePushHasNoButtonForIsReportedAsABodyTap() {
-        val oneButton = SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1", "actions" to """[{"action":"action0","title":"View","redirectUrl":"https://e.com/1"}]"""))
-
-        assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", null as String?)), tapped(oneButton, "action1"))
+    fun anIdThatIsNotAButtonIdIsReportedAsABodyTap() {
         assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", null as String?)), tapped(twoButtons, "reply"))
+        assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", null as String?)), tapped(twoButtons, ""))
+    }
+
+    // The docs let the tap activity rebuild the payload from instanceId alone.
+    @Test
+    fun aButtonTapIsReportedWhenThePayloadWasRebuiltFromInstanceIdAlone() {
+        val rebuilt = SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1"))
+
+        assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", "action1")), tapped(rebuilt, "action1"))
     }
 
     @Test

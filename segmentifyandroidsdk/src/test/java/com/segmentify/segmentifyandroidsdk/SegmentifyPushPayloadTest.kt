@@ -134,6 +134,24 @@ class SegmentifyPushPayloadTest {
         assertEquals(listOf(SegmentifyPushButton("action1", "Two", "https://e.com/2")), untitledFirst.buttons)
     }
 
+    // SFY-24754: gimli does not require `action`; dropping such an item would shift the tracked links.
+    @Test
+    fun anActionWithoutANameKeepsItsPositionAndItsTrackedLink() {
+        val payload = withButtons(
+            """[{"title":"View","redirectUrl":"https://e.com/1"},{"action":"action1","title":"Shop","redirectUrl":"https://e.com/2"}]""",
+            """["https://t.example.com/1","https://t.example.com/2"]"""
+        )
+
+        assertEquals(listOf("action0", "action1"), payload.actions.map { it.action })
+        assertEquals(
+            listOf(
+                SegmentifyPushButton("action0", "View", "https://t.example.com/1"),
+                SegmentifyPushButton("action1", "Shop", "https://t.example.com/2")
+            ),
+            payload.buttons
+        )
+    }
+
     @Test
     fun aPushWithoutActionsHasNoButtons() {
         assertEquals(emptyList<SegmentifyPushButton>(), SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1")).buttons)

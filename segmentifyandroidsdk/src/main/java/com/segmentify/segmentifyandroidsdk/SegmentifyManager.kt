@@ -935,16 +935,16 @@ object SegmentifyManager {
         PushInteraction.onPushReceived(payload, ::sendPushInteraction)
     }
 
-    fun handlePushClicked(payload: SegmentifyPushPayload) {
-        PushInteraction.onPushClicked(payload, ::sendPushInteraction)
-    }
-
     /**
-     * Reports a tap on a push: on a button when [actionId] is the `actionId`
-     * of one of `payload.buttons` (sent as a CLICK with `params.actionId`),
-     * otherwise like `handlePushClicked(payload)`. SFY-24754.
+     * Reports a tap on a push. A tap on a button passes its [actionId]
+     * (`action0`/`action1`, see `payload.buttons`) and is sent as a CLICK with
+     * `params.actionId`; any other id, or none, is a tap on the notification
+     * itself, as before SFY-24754. One function with a default, not two
+     * overloads, so `SegmentifyManager::handlePushClicked` stays unambiguous;
+     * Java still sees `handlePushClicked(payload)`.
      */
-    fun handlePushClicked(payload: SegmentifyPushPayload, actionId: String?) {
+    @JvmOverloads
+    fun handlePushClicked(payload: SegmentifyPushPayload, actionId: String? = null) {
         PushInteraction.onPushClicked(payload, actionId) { type, instanceId, button ->
             sendPushTap(type, instanceId, button)
         }

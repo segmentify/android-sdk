@@ -64,7 +64,7 @@ When the user taps the notification, report the click from the activity that ope
 SegmentifyManager.handlePushClicked(payload)
 ```
 
-Keep the values you need (at least `instanceId`) in the notification's intent extras so you can rebuild the payload there, for example with `SegmentifyPushPayload.from(mapOf("instanceId" to instanceId))`.
+Keep the values you need (at least `instanceId`) in the notification's intent extras so you can rebuild the payload there, for example with `SegmentifyPushPayload.from(mapOf("instanceId" to instanceId))`. That is enough to report the click, also a button's. To open a button's own link, keep the whole message data (see [Action buttons](#action-buttons)).
 
 `handlePushReceived` reports a view and `handlePushClicked` reports a click. Both need the payload's `instanceId`; a message without one is not a Segmentify campaign and is ignored.
 
@@ -142,7 +142,13 @@ class PushTapActivity : Activity() {
         SegmentifyManager.handlePushClicked(payload, actionId)
 
         val target = payload.buttons.firstOrNull { it.actionId == actionId }?.targetUrl ?: payload.targetUrl
-        target?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
+        target?.let {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
+            } catch (e: ActivityNotFoundException) {
+                // No app opens this link (for example a deeplink scheme nobody handles).
+            }
+        }
         finish()
     }
 }
@@ -160,7 +166,7 @@ A tap on one of the push's buttons is reported as a click with `params.actionId`
 | `targetUrl` | `String?` | `deeplink` if present, otherwise `redirectUrl`. |
 | `instanceId` | `String?` | ID of the push campaign. Needed to report views and clicks. |
 | `tag` | `String?` | Notification tag. |
-| `actions` | `List<SegmentifyPushAction>` | Action buttons, each with `action`, `title`, `icon`, `redirectUrl`, `deeplink`. |
+| `actions` | `List<SegmentifyPushAction>` | Action buttons, each with `action`, `title`, `icon`, `redirectUrl`, `deeplink`. An item sent without an `action` name is named by its position (`action0`, `action1`), so `actions[n]` stays the button of `actionUrls[n]`. |
 | `actionUrls` | `List<String>` | Tracked link of each button, in the order of `actions`; `""` where a button has none. |
 | `buttons` | `List<SegmentifyPushButton>` | The buttons to show (at most two), each with `actionId`, `title`, `targetUrl`. See [Action buttons](#action-buttons). |
 | `isV2` | `Boolean` | Whether the message uses the current payload format. |

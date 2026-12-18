@@ -33,13 +33,15 @@ object PushInteraction {
     }
 
     /**
-     * A tap on the push: on one of its buttons when [actionId] is the
-     * `actionId` (SegmentifyPushButton) of a button the push has, otherwise on
-     * the notification itself. Sends nothing without an `instanceId`.
+     * A tap on the push: on a button when [actionId] is a button id
+     * (`SegmentifyPushPayload.ACTION_IDS`, `action0`/`action1`), otherwise on
+     * the notification itself. The id is not checked against the payload's
+     * `actions`: a payload rebuilt from `instanceId` alone has none, and iOS
+     * checks only the id too. Sends nothing without an `instanceId`.
      */
     fun onPushClicked(payload: SegmentifyPushPayload, actionId: String?, send: (NotificationType, String, String?) -> Unit) {
         val instanceId = payload.instanceId ?: return
-        val button = actionId?.takeIf { id -> payload.buttons.any { it.actionId == id } }
+        val button = actionId?.takeIf { it in SegmentifyPushPayload.ACTION_IDS }
         send(NotificationType.CLICK, instanceId, button)
     }
 
