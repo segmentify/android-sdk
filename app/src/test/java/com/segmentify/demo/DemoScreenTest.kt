@@ -379,14 +379,17 @@ class DemoScreenTest {
         )
         openCoupons(coupons)
 
-        compose.onNodeWithTag("play-eng_scratch").performClick()
-        compose.onNodeWithTag("play-eng_countdown").performClick()
+        // The second row can sit below the test screen: scroll to each button before tapping it.
+        compose.onNodeWithTag("play-eng_scratch").performScrollTo().performClick()
+        compose.onNodeWithTag("play-eng_countdown").performScrollTo().performClick()
         compose.runOnIdle {
             couponEvents.answer("eng_scratch", ClaimCouponResult(ClaimCouponResult.LOSE))
             couponEvents.answer("eng_countdown", ClaimCouponResult(ClaimCouponResult.UNAVAILABLE))
         }
 
+        compose.onNodeWithTag("coupons").performScrollToNode(hasText("No luck this time"))
         compose.onNodeWithText("No luck this time").assertIsDisplayed()
+        compose.onNodeWithTag("coupons").performScrollToNode(hasText("Offer not available"))
         compose.onNodeWithText("Offer not available").assertIsDisplayed()
     }
 }
