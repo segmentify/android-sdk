@@ -12,6 +12,21 @@ data class SegmentifyPushAction(
     val deeplink: String? = null
 )
 
+/**
+ * A button of a push, as the app shows it (SFY-24754).
+ *
+ * @property actionId `action0` for the first button of the push, `action1` for
+ * the second. Pass it to `SegmentifyManager.handlePushClicked(payload, actionId)`.
+ * @property title the button's text from the panel.
+ * @property targetUrl where the button leads: its deeplink, else its tracked
+ * link (`actionUrls`), else its redirect URL.
+ */
+data class SegmentifyPushButton(
+    val actionId: String,
+    val title: String,
+    val targetUrl: String?
+)
+
 data class SegmentifyPushPayload(
     val sgmVersion: String? = null,
     val title: String = "",
@@ -35,7 +50,25 @@ data class SegmentifyPushPayload(
     val targetUrl: String?
         get() = deeplink ?: redirectUrl
 
+    /**
+     * The buttons to show, at most two, in the order the push sent them.
+     * `actions[n]` and `actionUrls[n]` belong to the same button (the backend
+     * builds both lists from the same complete buttons), so a button's id is
+     * its position, `action0` or `action1`, as the iOS categories number them.
+     * A button without a title is left out; the other keeps its id.
+     */
+    val buttons: List<SegmentifyPushButton>
+        get() = actions.take(ACTION_IDS.size).mapIndexedNotNull { index, action ->
+            if (action.title.isBlank()) return@mapIndexedNotNull null
+            val trackedUrl = actionUrls.getOrNull(index)?.takeIf { it.isNotBlank() }
+            SegmentifyPushButton(ACTION_IDS[index], action.title, action.deeplink ?: trackedUrl ?: action.redirectUrl)
+        }
+
     companion object {
+
+        /** The button ids, by position: also the iOS category action identifiers. */
+        @JvmField
+        val ACTION_IDS: List<String> = listOf("action0", "action1")
 
         @JvmStatic
         fun from(data: Map<String, String?>): SegmentifyPushPayload {
@@ -55,7 +88,7 @@ data class SegmentifyPushPayload(
                 dataCenterUrl = value("dataCenterUrl"),
                 userId = value("userId"),
                 actions = parseArray(value("actions")).mapNotNull { toAction(it) },
-                actionUrls = parseArray(value("actionUrls")).mapNotNull { toUrl(it) }
+                actionUrls = parseArray(value("actionUrls")).map { toUrl(it) ?: "" }
             )
         }
 
@@ -70,6 +103,7 @@ data class SegmentifyPushPayload(
             return array.asJsonArray.toList()
         }
 
+        /** An entry that is not a URL stays as "", so every link keeps its button's position. */
         private fun toUrl(element: JsonElement): String? {
             if (!element.isJsonPrimitive || !element.asJsonPrimitive.isString) return null
             return element.asString.takeIf { it.isNotBlank() }

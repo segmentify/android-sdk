@@ -939,15 +939,48 @@ object SegmentifyManager {
         PushInteraction.onPushClicked(payload, ::sendPushInteraction)
     }
 
+    /**
+     * Reports a tap on a push: on a button when [actionId] is the `actionId`
+     * of one of `payload.buttons` (sent as a CLICK with `params.actionId`),
+     * otherwise like `handlePushClicked(payload)`. SFY-24754.
+     */
+    fun handlePushClicked(payload: SegmentifyPushPayload, actionId: String?) {
+        PushInteraction.onPushClicked(payload, actionId) { type, instanceId, button ->
+            sendPushTap(type, instanceId, button)
+        }
+    }
+
+    /**
+     * Tells Segmentify whether this app shows push buttons (SFY-24754). Every
+     * later push registration (`PERMISSION_INFO`) sends `supportsActions`, and
+     * a device registered with `true` gets the button version of bulk pushes:
+     * a data-only message the app must display itself, also in the background.
+     *
+     * The value is not stored: call it before every registration, token
+     * refreshes included. A registration without it is stored as `false`.
+     */
+    @JvmOverloads
+    fun enablePushActions(enabled: Boolean = true) {
+        PushInteraction.pushActionsEnabled = enabled
+    }
+
     private fun sendPushInteraction(type: NotificationType, instanceId: String) {
+        sendPushTap(type, instanceId, null)
+    }
+
+    private fun sendPushTap(type: NotificationType, instanceId: String, actionId: String?) {
         val notificationModel = NotificationModel()
         notificationModel.type = type
         notificationModel.instanceId = instanceId
-        sendNotificationInteraction(notificationModel)
+        sendInteraction(notificationModel, actionId)
     }
 
 
     fun sendNotificationInteraction(notificationModel: NotificationModel) {
+        sendInteraction(notificationModel, null)
+    }
+
+    private fun sendInteraction(notificationModel: NotificationModel, actionId: String?) {
 
         if (notificationModel.type == NotificationType.VIEW) {
             if (notificationModel.instanceId.isNullOrEmpty()) {
@@ -965,7 +998,7 @@ object SegmentifyManager {
             clientPreferences?.setPushCampaignId(instanceId)
             sendPushClick(instanceId, PushInteraction.resolveInteractionId(instanceId, notificationModel.interactionId))
         }
-        PushController.sendNotificationInteraction(notificationModel)
+        PushController.sendNotificationInteraction(notificationModel, actionId)
     }
 
     fun getTrackingParameters(): UtmModel {

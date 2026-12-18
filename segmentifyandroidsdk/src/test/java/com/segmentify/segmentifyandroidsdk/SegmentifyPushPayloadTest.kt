@@ -2,6 +2,7 @@ package com.segmentify.segmentifyandroidsdk
 
 import com.google.gson.JsonParser
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushAction
+import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushButton
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushPayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,11 +74,75 @@ class SegmentifyPushPayloadTest {
         assertEquals("Summer sale", payload.title)
     }
 
+    // SFY-24754: actionUrls[n] is the link of the n-th button, so no entry is skipped.
     @Test
-    fun actionUrlsSkipNonStringAndBlankItems() {
-        val payload = SegmentifyPushPayload.from(mapOf("actionUrls" to "[\"https://a.example.com\", 1, null, \"\", {\"x\":1}]"))
+    fun actionUrlsKeepTheirPositionsWithEmptyEntriesForNonUrls() {
+        val payload = SegmentifyPushPayload.from(mapOf("actionUrls" to "[\"https://a.example.com\", 1, null, \"\", {\"x\":1}, \"https://b.example.com\"]"))
 
-        assertEquals(listOf("https://a.example.com"), payload.actionUrls)
+        assertEquals(listOf("https://a.example.com", "", "", "", "", "https://b.example.com"), payload.actionUrls)
+    }
+
+    private fun withButtons(actions: String, actionUrls: String? = null): SegmentifyPushPayload =
+        SegmentifyPushPayload.from(listOfNotNull("instanceId" to "ins-1", "actions" to actions, actionUrls?.let { "actionUrls" to it }).toMap())
+
+    @Test
+    fun buttonsAreNumberedByPositionAndLeadToDeeplinkThenTrackedLinkThenRedirect() {
+        val payload = withButtons(
+            """[{"action":"action0","title":"View","redirectUrl":"https://shop.example.com/view","deeplink":"app://view"},""" +
+                """{"action":"action1","title":"Shop Now","redirectUrl":"https://shop.example.com/shop"}]""",
+            """["https://shop.example.com/view?_sgm_campaign=ins-1","https://shop.example.com/shop?_sgm_campaign=ins-1"]"""
+        )
+
+        assertEquals(
+            listOf(
+                SegmentifyPushButton("action0", "View", "app://view"),
+                SegmentifyPushButton("action1", "Shop Now", "https://shop.example.com/shop?_sgm_campaign=ins-1")
+            ),
+            payload.buttons
+        )
+    }
+
+    @Test
+    fun aButtonWithoutTrackedLinkLeadsToItsRedirectUrl() {
+        val payload = withButtons("""[{"action":"action0","title":"View","redirectUrl":"https://shop.example.com/view"}]""", """[""]""")
+
+        assertEquals(listOf(SegmentifyPushButton("action0", "View", "https://shop.example.com/view")), payload.buttons)
+    }
+
+    // The backend drops an incomplete first button before it builds both lists,
+    // so the only button sent is the panel's second one: it is shown as action0,
+    // the identifier iOS gives the single button of segmentify_1.
+    @Test
+    fun theOnlyButtonSentIsAction0WhateverThePanelCalledIt() {
+        val payload = withButtons(
+            """[{"action":"action1","title":"Shop Now","redirectUrl":"https://shop.example.com/shop"}]""",
+            """["https://shop.example.com/shop?_sgm_campaign=ins-1"]"""
+        )
+
+        assertEquals(listOf(SegmentifyPushButton("action0", "Shop Now", "https://shop.example.com/shop?_sgm_campaign=ins-1")), payload.buttons)
+    }
+
+    @Test
+    fun atMostTwoButtonsAndAnUntitledOneIsLeftOutWithoutRenumberingTheOther() {
+        val three = withButtons(
+            """[{"action":"a","title":"One","redirectUrl":"https://e.com/1"},{"action":"b","title":"Two","redirectUrl":"https://e.com/2"},""" +
+                """{"action":"c","title":"Three","redirectUrl":"https://e.com/3"}]"""
+        )
+        assertEquals(listOf("action0", "action1"), three.buttons.map { it.actionId })
+
+        val untitledFirst = withButtons("""[{"action":"a","redirectUrl":"https://e.com/1"},{"action":"b","title":"Two","redirectUrl":"https://e.com/2"}]""")
+        assertEquals(listOf(SegmentifyPushButton("action1", "Two", "https://e.com/2")), untitledFirst.buttons)
+    }
+
+    @Test
+    fun aPushWithoutActionsHasNoButtons() {
+        assertEquals(emptyList<SegmentifyPushButton>(), SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1")).buttons)
+        assertEquals(emptyList<SegmentifyPushButton>(), withButtons("not-json").buttons)
+    }
+
+    @Test
+    fun buttonIdsAreTheIosActionIdentifiers() {
+        assertEquals(listOf("action0", "action1"), SegmentifyPushPayload.ACTION_IDS)
     }
 
     @Test

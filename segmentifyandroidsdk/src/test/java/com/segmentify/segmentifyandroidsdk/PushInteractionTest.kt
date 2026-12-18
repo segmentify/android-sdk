@@ -74,4 +74,69 @@ class PushInteractionTest {
         assertTrue(recorded(PushInteraction::onPushReceived, blank).isEmpty())
         assertTrue(recorded(PushInteraction::onPushClicked, blank).isEmpty())
     }
+    // SFY-24754: supportsActions on registrations, the tapped button on clicks.
+
+    private fun <T> withPushActions(enabled: Boolean?, block: () -> T): T {
+        PushInteraction.pushActionsEnabled = enabled
+        try {
+            return block()
+        } finally {
+            PushInteraction.pushActionsEnabled = null
+        }
+    }
+
+    @Test
+    fun registrationLeavesSupportsActionsOutUntilTheAppSetsIt() {
+        assertNull(withPushActions(null) { PushInteraction.registrationSupportsActions(NotificationType.PERMISSION_INFO) })
+    }
+
+    @Test
+    fun registrationSendsWhatTheAppSet() {
+        assertEquals(true, withPushActions(true) { PushInteraction.registrationSupportsActions(NotificationType.PERMISSION_INFO) })
+        assertEquals(false, withPushActions(false) { PushInteraction.registrationSupportsActions(NotificationType.PERMISSION_INFO) })
+    }
+
+    @Test
+    fun interactionsDoNotCarrySupportsActions() {
+        withPushActions(true) {
+            assertNull(PushInteraction.registrationSupportsActions(NotificationType.VIEW))
+            assertNull(PushInteraction.registrationSupportsActions(NotificationType.CLICK))
+        }
+    }
+
+    private val twoButtons = SegmentifyPushPayload.from(
+        mapOf(
+            "instanceId" to "ins-1",
+            "actions" to """[{"action":"action0","title":"View","redirectUrl":"https://e.com/1"},{"action":"action1","title":"Shop","redirectUrl":"https://e.com/2"}]"""
+        )
+    )
+
+    private fun tapped(payload: SegmentifyPushPayload, actionId: String?): List<Triple<NotificationType, String, String?>> {
+        val sent = mutableListOf<Triple<NotificationType, String, String?>>()
+        PushInteraction.onPushClicked(payload, actionId) { type, instanceId, button -> sent.add(Triple(type, instanceId, button)) }
+        return sent
+    }
+
+    @Test
+    fun aButtonTapIsAClickWithItsActionId() {
+        assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", "action1")), tapped(twoButtons, "action1"))
+    }
+
+    @Test
+    fun aBodyTapIsAClickWithoutActionId() {
+        assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", null as String?)), tapped(twoButtons, null))
+    }
+
+    @Test
+    fun anIdThePushHasNoButtonForIsReportedAsABodyTap() {
+        val oneButton = SegmentifyPushPayload.from(mapOf("instanceId" to "ins-1", "actions" to """[{"action":"action0","title":"View","redirectUrl":"https://e.com/1"}]"""))
+
+        assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", null as String?)), tapped(oneButton, "action1"))
+        assertEquals(listOf(Triple(NotificationType.CLICK, "ins-1", null as String?)), tapped(twoButtons, "reply"))
+    }
+
+    @Test
+    fun aTapWithoutInstanceIdSendsNothing() {
+        assertTrue(tapped(SegmentifyPushPayload.from(mapOf("actions" to "[]")), "action0").isEmpty())
+    }
 }

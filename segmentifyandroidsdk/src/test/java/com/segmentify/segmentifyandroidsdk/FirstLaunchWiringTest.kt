@@ -14,8 +14,10 @@ import com.segmentify.segmentifyandroidsdk.model.PageModel
 import com.segmentify.segmentifyandroidsdk.model.CdpEventsPayload
 import com.segmentify.segmentifyandroidsdk.model.UserModel
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
+import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushPayload
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyCallback
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyException
+import com.segmentify.segmentifyandroidsdk.utils.PushInteraction
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestObserver
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyUserAgent
 import okhttp3.mockwebserver.Dispatcher
@@ -546,6 +548,63 @@ class FirstLaunchWiringTest {
         val sent = pushRequests().single { it.get("deviceToken").asString == "registration-token" }
         assertEquals(BuildConfig.SDK_VERSION, sent.get("sdkVersion").asString)
         assertEquals(null, notification.sdkVersion)
+    }
+
+    // SFY-24754: what gimli stores for push buttons, as the server receives it.
+
+    private fun register(token: String): JsonObject {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+        val notification = NotificationModel()
+        notification.type = NotificationType.PERMISSION_INFO
+        notification.deviceToken = token
+        SegmentifyManager.sendNotification(notification)
+        await("the registration of $token: $events") { pushRequests().any { it.get("deviceToken").asString == token } }
+        return pushRequests().single { it.get("deviceToken").asString == token }
+    }
+
+    @Test
+    fun aRegistrationLeavesSupportsActionsOutUntilTheAppTurnsButtonsOn() {
+        PushInteraction.pushActionsEnabled = null
+
+        assertFalse(register("token-without-buttons").has("supportsActions"))
+    }
+
+    @Test
+    fun aRegistrationAfterEnablePushActionsSendsSupportsActions() {
+        try {
+            SegmentifyManager.enablePushActions()
+            assertTrue(register("token-with-buttons").get("supportsActions").asBoolean)
+
+            SegmentifyManager.enablePushActions(false)
+            assertFalse(register("token-buttons-off").get("supportsActions").asBoolean)
+        } finally {
+            PushInteraction.pushActionsEnabled = null
+        }
+    }
+
+    @Test
+    fun aButtonTapSendsItsActionIdAndABodyTapSendsNone() {
+        configure()
+        SegmentifyManager.setPushConfig(server.url("/").toString().removeSuffix("/"))
+        fun push(instanceId: String) = SegmentifyPushPayload.from(
+            mapOf(
+                "instanceId" to instanceId,
+                "actions" to """[{"action":"action0","title":"View","redirectUrl":"https://e.com/1"},{"action":"action1","title":"Shop","redirectUrl":"https://e.com/2"}]"""
+            )
+        )
+
+        SegmentifyManager.handlePushClicked(push("push-button"), "action1")
+        SegmentifyManager.handlePushClicked(push("push-body"), null)
+
+        awaitPushAndClick("push-button")
+        awaitPushAndClick("push-body")
+        val button = requestsFor("push-button").single { !it.has("name") }
+        assertEquals("CLICK", button.get("type").asString)
+        assertEquals("action1", button.getAsJsonObject("params").get("actionId").asString)
+        assertFalse(requestsFor("push-body").single { !it.has("name") }.has("params"))
+        // The click event the panel counts is the same for both taps.
+        assertEquals("push", requestsFor("push-button").single { it.get("name")?.asString == "INTERACTION" }.get("type").asString)
     }
 
     @Test
