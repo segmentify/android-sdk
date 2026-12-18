@@ -9,7 +9,9 @@ import okhttp3.logging.HttpLoggingInterceptor
  * every request, so SegmentifyManager.logStatus takes effect at once.
  *
  * Without [includeBodies] only the request line and the response status are
- * logged: bodies carry the user's e-mail, phone and ids (SFY-28793).
+ * logged: bodies carry the user's e-mail, phone and ids (SFY-28793). With
+ * them, the claim token of a coupon campaign is masked: it lets anyone claim
+ * the visitor's coupon (SFY-28188).
  */
 internal class SdkLogInterceptor(
     private val isVisible: () -> Boolean,
@@ -19,8 +21,14 @@ internal class SdkLogInterceptor(
 
     // setLevel, not `level =`: the app brings its own OkHttp, and OkHttp 3 has
     // no level(Level) setter (scripts/check_okhttp3_compat.sh).
-    private val basic = HttpLoggingInterceptor(logger).setLevel(HttpLoggingInterceptor.Level.BASIC)
-    private val withBodies = HttpLoggingInterceptor(logger).setLevel(HttpLoggingInterceptor.Level.BODY)
+    private val redacting = object : HttpLoggingInterceptor.Logger {
+        override fun log(message: String) {
+            logger.log(redactClaimTokens(message))
+        }
+    }
+
+    private val basic = HttpLoggingInterceptor(redacting).setLevel(HttpLoggingInterceptor.Level.BASIC)
+    private val withBodies = HttpLoggingInterceptor(redacting).setLevel(HttpLoggingInterceptor.Level.BODY)
 
     override fun intercept(chain: Interceptor.Chain): Response {
         return when {
@@ -30,3 +38,10 @@ internal class SdkLogInterceptor(
         }
     }
 }
+
+private val CLAIM_TOKEN = Regex("(\"claimToken\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"")
+
+/** The line with the value of every JSON "claimToken" field replaced by "<redacted>". */
+internal fun redactClaimTokens(line: String): String =
+    if (line.contains("claimToken")) line.replace(CLAIM_TOKEN, "$1\"<redacted>\"") else line
+

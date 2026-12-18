@@ -1,6 +1,7 @@
 package com.segmentify.segmentifyandroidsdk
 
 import com.segmentify.segmentifyandroidsdk.network.SdkLogInterceptor
+import com.segmentify.segmentifyandroidsdk.network.redactClaimTokens
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -98,5 +99,24 @@ class SdkLogInterceptorTest {
         get()
 
         assertTrue("logged after it was turned off: $lines", lines.isEmpty())
+    }
+
+    // SFY-28188: an event answer carries the claim tokens of its coupon campaigns.
+    @Test
+    fun withBodiesTheClaimTokensOfAnEventAnswerAreMasked() {
+        visible = true
+        bodies = true
+        server.enqueue(MockResponse().setBody("{\"campaigns\":[[{\"instanceId\":\"wof-1\",\"claimToken\":\"secret-token-1\"},{\"instanceId\":\"cd-1\", \"claimToken\" : \"secret\\\"token-2\"}]]}"))
+        client.newCall(Request.Builder().url(server.url("/add/events/v1.json")).build()).execute().close()
+
+        assertTrue("the answer was not logged: $lines", lines.any { it.contains("wof-1") && it.contains("cd-1") })
+        assertTrue("a claim token was logged: $lines", lines.none { it.contains("secret") })
+        assertTrue("the tokens were not masked: $lines", lines.any { it.contains("\"claimToken\":\"<redacted>\"") })
+    }
+
+    @Test
+    fun aLineWithoutAClaimTokenIsLoggedAsItIs() {
+        val line = "{\"statusCode\":\"SUCCESS\",\"claim\":\"x\"}"
+        assertTrue(redactClaimTokens(line) == line)
     }
 }
