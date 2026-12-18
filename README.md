@@ -123,7 +123,7 @@ SegmentifyManager.setRequestObserver { record ->
 }
 ```
 
-A record holds the method, the URL, the request body, the HTTP status, the response body (up to 1 MB), the error when no answer arrived, and the duration. It holds them as they are, including the user's e-mail, phone and ids and the api key in the URL: do not ship an observer that stores or uploads it. `setRequestObserver(null)` removes the observer.
+A record holds the method, the URL, the request body, the HTTP status, the response body (up to 1 MB), the error when no answer arrived, and the duration. It holds them as they are, including the user's e-mail, phone and ids and the api key in the URL, except coupon claim tokens, which are masked as `<redacted>`: do not ship an observer that stores or uploads it. `setRequestObserver(null)` removes the observer.
 
 ### Starting over as a new user
 
@@ -159,7 +159,7 @@ SegmentifyManager.claimCoupon(campaign.claimToken, campaign.instanceId) { result
 - Anything that goes wrong (no network, an error answer, a call before `config` or before the SDK has its user id and session id) is `UNAVAILABLE`, and `fallbackText` is then `ClaimCouponResult.OFFER_NOT_AVAILABLE_TEXT` ("Offer not available"); it is null for the other results.
 - An expired token is renewed once on the way; the app does nothing for it.
 - `SegmentifyManager.copyCouponCode(code)` puts a won code on the clipboard.
-- Neither the claim token nor the coupon code is logged, whatever `logStatus` says, and coupon requests are not reported to the request observer.
+- Neither the claim token nor the coupon code is logged, whatever `logStatus` says, coupon requests are not reported to the request observer, and the request observer gets every `claimToken` of an event answer as `<redacted>`.
 - The backend accepts a claim only from the same origin as the events: the `subDomain` given to `config` must be one of the account's domains.
 
 From Java, both callbacks are lambdas: `SegmentifyManager.INSTANCE.claimCoupon(token, instanceId, result -> { ... })`.

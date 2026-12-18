@@ -17,6 +17,10 @@ import java.util.concurrent.TimeUnit
  * request config() starts. Without one the answer passes untouched.
  *
  * Nothing the observer does can change or fail the request.
+ *
+ * The bodies it gets have every coupon claim token masked: a token lets
+ * whoever reads it claim the visitor's coupon (SFY-28188). The SDK itself
+ * still reads the answer as it came.
  */
 internal class RequestObserverInterceptor(private val observer: () -> SegmentifyRequestObserver?) : Interceptor {
 
@@ -53,9 +57,9 @@ internal class RequestObserverInterceptor(private val observer: () -> Segmentify
                 SegmentifyRequestRecord(
                     method = request.method,
                     url = request.url.toString(),
-                    requestBody = bodyOf(request),
+                    requestBody = bodyOf(request)?.let(::redactClaimTokens),
                     httpStatus = httpStatus,
-                    responseBody = responseBody,
+                    responseBody = responseBody?.let(::redactClaimTokens),
                     error = error,
                     durationMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos)
                 )

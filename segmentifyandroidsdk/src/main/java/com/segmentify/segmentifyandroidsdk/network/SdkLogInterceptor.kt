@@ -39,9 +39,14 @@ internal class SdkLogInterceptor(
     }
 }
 
-private val CLAIM_TOKEN = Regex("(\"claimToken\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"")
+// The closing quote may be missing: the request observer cuts long bodies, possibly inside a token.
+private val CLAIM_TOKEN = Regex("(\"claimToken\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*(?:\"|\\\\?$)")
 
-/** The line with the value of every JSON "claimToken" field replaced by "<redacted>". */
+/**
+ * The line with the value of every JSON "claimToken" field replaced by
+ * "<redacted>", also when the text ends inside the value. For the SDK's log
+ * and for the bodies the request observer gets.
+ */
 internal fun redactClaimTokens(line: String): String =
     if (line.contains("claimToken")) line.replace(CLAIM_TOKEN, "$1\"<redacted>\"") else line
 
