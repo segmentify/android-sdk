@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.segmentify.demo.Sdk
 import com.segmentify.demo.account.Account
+import com.segmentify.demo.coupon.Coupons
 import com.segmentify.demo.shop.Product
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.search.Search
@@ -57,6 +58,10 @@ private sealed interface Pushed {
         override val title get() = "Consent"
     }
 
+    data object CouponCampaigns : Pushed {
+        override val title get() = "Coupons"
+    }
+
     data object Checkout : Pushed {
         override val title get() = "Checkout"
     }
@@ -70,11 +75,11 @@ private sealed interface Pushed {
  * The app: four tabs, and the screens a tab opens on top of itself. The tab
  * bar stays visible; choosing a tab closes what was opened.
  *
- * [shop], [search] and [account] are the SDK-backed ones unless a test brings its own.
+ * [shop], [search], [account] and [coupons] are the SDK-backed ones unless a test brings its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Account = Sdk.account) {
+fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Account = Sdk.account, coupons: Coupons = Sdk.coupons) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     // Not saved across a configuration change: the screens hold products, which came from the network.
@@ -123,6 +128,7 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Acco
                     is Pushed.ProductDetail -> ProductScreen(shop, top.product, top.from, openProduct)
                     is Pushed.SearchResults -> SearchResultsScreen(search, top.query) { openProduct(it, null) }
                     Pushed.Consent -> ConsentScreen(account)
+                    Pushed.CouponCampaigns -> CouponsScreen(coupons)
                     Pushed.Checkout -> CheckoutScreen(
                         shop,
                         onPlaced = { pushed = listOf(Pushed.OrderPlaced(it)) },
@@ -147,7 +153,11 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Acco
                             },
                             onProduct = openProduct
                         )
-                        DemoTab.ACCOUNT -> AccountScreen(account, onConsent = { pushed = pushed + Pushed.Consent })
+                        DemoTab.ACCOUNT -> AccountScreen(
+                            account,
+                            onConsent = { pushed = pushed + Pushed.Consent },
+                            onCoupons = { pushed = pushed + Pushed.CouponCampaigns }
+                        )
                     }
                 }
             }

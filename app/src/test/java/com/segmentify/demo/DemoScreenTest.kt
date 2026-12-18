@@ -16,10 +16,13 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.segmentify.demo.account.Account
+import com.segmentify.demo.coupon.Coupons
 import com.segmentify.demo.search.Search
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.shop.Shop
 import com.segmentify.demo.ui.DemoScreen
+import com.segmentify.segmentifyandroidsdk.model.ClaimCouponResult
+import com.segmentify.segmentifyandroidsdk.model.CouponCampaign
 import com.segmentify.segmentifyandroidsdk.utils.SegmentifyRequestRecord
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -327,5 +330,63 @@ class DemoScreenTest {
 
         compose.onNodeWithTag("sort-PRICE_ASC").performClick()
         assertEquals("SEARCH faceted 'shirt' PRICE_ASC [color=White] order", searchEvents.sent.last())
+    }
+
+    // Coupons (SFY-28188), with claims answered by the test instead of the SDK.
+
+    private val couponEvents = FakeCouponEvents()
+
+    private fun openCoupons(coupons: Coupons) {
+        compose.setContent { DemoScreen(Shop(events), coupons = coupons) }
+        compose.onNodeWithTag("tab-Account").performClick()
+        compose.onNodeWithText("Coupons").performScrollTo().performClick()
+    }
+
+    @Test
+    fun theCouponsScreenSaysWhatIsNeededWhenNoCampaignCameBack() {
+        openCoupons(Coupons(couponEvents))
+
+        compose.onNodeWithText("pool-linked engagement campaign", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aPlayedCampaignShowsTheWonCouponAndCopiesItsCode() {
+        val coupons = Coupons(couponEvents)
+        coupons.receive(listOf(CouponCampaign("eng_wheel", "POP_UP_BANNER_WHEEL", "token-wheel")))
+        openCoupons(coupons)
+
+        compose.onNodeWithText("POP_UP_BANNER_WHEEL").assertIsDisplayed()
+        compose.onNodeWithText("token-wheel", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("play-eng_wheel").performClick()
+        compose.onNodeWithTag("play-eng_wheel").assertDoesNotExist()
+        compose.runOnIdle {
+            couponEvents.answer("eng_wheel", ClaimCouponResult(ClaimCouponResult.WIN, code = "WIN-10", description = "10% off"))
+        }
+        compose.onNodeWithText("You won: WIN-10").assertIsDisplayed()
+        compose.onNodeWithText("Copy code").performScrollTo().performClick()
+
+        assertEquals(listOf("CLAIM eng_wheel token-wheel", "COPY WIN-10"), couponEvents.sent)
+    }
+
+    @Test
+    fun aLostOrUnavailableClaimSaysSo() {
+        val coupons = Coupons(couponEvents)
+        coupons.receive(
+            listOf(
+                CouponCampaign("eng_scratch", "POP_UP_BANNER_SCRATCH", "token-scratch"),
+                CouponCampaign("eng_countdown", "POP_UP_BANNER_COUNTDOWN", "token-countdown")
+            )
+        )
+        openCoupons(coupons)
+
+        compose.onNodeWithTag("play-eng_scratch").performClick()
+        compose.onNodeWithTag("play-eng_countdown").performClick()
+        compose.runOnIdle {
+            couponEvents.answer("eng_scratch", ClaimCouponResult(ClaimCouponResult.LOSE))
+            couponEvents.answer("eng_countdown", ClaimCouponResult(ClaimCouponResult.UNAVAILABLE))
+        }
+
+        compose.onNodeWithText("No luck this time").assertIsDisplayed()
+        compose.onNodeWithText("Offer not available").assertIsDisplayed()
     }
 }

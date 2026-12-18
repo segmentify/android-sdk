@@ -164,6 +164,8 @@ SegmentifyManager.claimCoupon(campaign.claimToken, campaign.instanceId) { result
 
 From Java, both callbacks are lambdas: `SegmentifyManager.INSTANCE.claimCoupon(token, instanceId, result -> { ... })`.
 
+**In the demo app.** `DemoApp` registers the listener once, through `Sdk.listenForCoupons()`, before `config`. `app/src/main/java/com/segmentify/demo/coupon/Coupons.kt` keeps the latest campaigns, one per `instanceId`, newest first, and the claim of each: a token is spent when the campaign is played, so a second tap or a tap after the answer claims nothing. `ui/CouponScreens.kt` is the Coupons screen, opened from the Account tab: each campaign with its `instanceId` and type (never its token), a Play button, and then the coupon with its description, expiry date, link and a Copy code button, "No luck this time" or the `fallbackText`. `Sdk.kt` makes the SDK calls and writes only the campaign and the result to the Developer drawer, never the token or the code. To try it, the playground account needs an active engagement campaign (scratch, wheel or countdown) linked to a coupon pool, and its domains must include the `subDomain` the demo gives to `config` (`DemoConfig.DOMAIN`); open a few pages, then the Coupons screen. The tests are `app/src/test/java/com/segmentify/demo/CouponsTest.kt`, with `FakeCouponEvents.kt` in place of the SDK.
+
 ### Search
 
 **The search box** (`sendSearchPageView`). The answer's `campaign.instanceId` says which campaign answered: `BEFORE_SEARCH` for an empty or too-short query (last searches, popular products) and `SEARCH` for the results of a query. The SDK reports the impression and the widget view of every answer itself, for that campaign; an app must not send them again.

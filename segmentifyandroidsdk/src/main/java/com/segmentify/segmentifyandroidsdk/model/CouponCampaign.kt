@@ -13,4 +13,9 @@ data class CouponCampaign(
     val type: String?,
     /** The one-time token that claims the campaign's coupon. Do not log it. */
     val claimToken: String
-)
+) {
+    override fun toString(): String {
+        // The token claims the coupon: not printed, so a logged campaign does not leak it.
+        return "CouponCampaign(instanceId=$instanceId, type=$type, claimToken=<redacted>)"
+    }
+}
