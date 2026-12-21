@@ -22,6 +22,7 @@
         <activity
             android:name="com.segmentify.demo.DemoActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Demo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -62,8 +63,10 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="@string/default_notification_channel_id" />
 
+        <!-- The demo's service. The old sample's MyFirebaseMessagingService is no
+             longer registered: Firebase delivers to one service only. -->
         <service
-            android:name=".MyFirebaseMessagingService"
+            android:name="com.segmentify.demo.push.DemoMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

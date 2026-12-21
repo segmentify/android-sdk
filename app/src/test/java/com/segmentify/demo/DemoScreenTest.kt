@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.segmentify.demo.account.Account
 import com.segmentify.demo.coupon.Coupons
+import com.segmentify.demo.push.Push
+import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushPayload
 import com.segmentify.demo.search.Search
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.shop.Shop
@@ -391,5 +393,64 @@ class DemoScreenTest {
         compose.onNodeWithText("No luck this time").assertIsDisplayed()
         compose.onNodeWithTag("coupons").performScrollToNode(hasText("Offer not available"))
         compose.onNodeWithText("Offer not available").assertIsDisplayed()
+    }
+
+    // Push (screen 11), with the system's answers given by the test.
+
+    private val pushEvents = FakePushEvents()
+
+    private fun openPush(push: Push, shopEvents: FakeShopEvents = FakeShopEvents()) {
+        compose.setContent { DemoScreen(Shop(shopEvents), push = push) }
+        compose.onNodeWithTag("tab-Account").performClick()
+        compose.onNodeWithText("Push notifications").performScrollTo().performClick()
+    }
+
+    @Test
+    fun thePushScreenSaysWhatIsMissingBeforeAnythingIsAllowed() {
+        openPush(Push(pushEvents))
+
+        compose.onNodeWithText("The app has not asked yet.").assertIsDisplayed()
+        compose.onNodeWithText("The device has no token yet.").assertIsDisplayed()
+        compose.onNodeWithText("Allow notifications").assertIsDisplayed()
+        assertEquals(emptyList<String>(), pushEvents.sent)
+    }
+
+    @Test
+    fun thePushScreenShowsTheTokenAndThatTheSubscriptionWasSent() {
+        val push = Push(pushEvents)
+        push.permissionIs(granted = true)
+        push.tokenIs("token-1")
+
+        openPush(push)
+
+        compose.onNodeWithText("Notifications are allowed.").assertIsDisplayed()
+        compose.onNodeWithText("token-1").assertIsDisplayed()
+        compose.onNodeWithText("Sent with this token.").assertIsDisplayed()
+        assertEquals(listOf("PERMISSION_INFO token-1"), pushEvents.sent)
+    }
+
+    @Test
+    fun theTestLinkOnThePushScreenOpensTheCategoryItNames() {
+        val shopEvents = FakeShopEvents()
+        openPush(Push(pushEvents), shopEvents)
+
+        compose.onNodeWithText("Open link").performScrollTo().performClick()
+
+        // The category screen is open: it asked for the category page of the link's category.
+        compose.waitForIdle()
+        assertEquals(listOf("PAGE_VIEW Category Page Home"), shopEvents.sent.filter { it.startsWith("PAGE_VIEW Category") })
+        assertEquals("the test link sends no push event", emptyList<String>(), pushEvents.sent)
+    }
+
+    @Test
+    fun aLinkTheAppCannotOpenIsExplainedOnThePushScreen() {
+        val push = Push(pushEvents)
+        openPush(push)
+
+        push.tapped(SegmentifyPushPayload.from(mapOf("title" to "Sale", "instanceId" to "push_1", "redirectUrl" to "https://example.com/sale")))
+
+        compose.onNodeWithTag("push-note").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Sale").assertExists()
+        assertEquals(listOf("CLICK push_1"), pushEvents.sent)
     }
 }
