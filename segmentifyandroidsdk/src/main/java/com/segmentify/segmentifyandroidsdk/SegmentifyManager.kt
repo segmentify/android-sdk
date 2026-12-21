@@ -1,6 +1,10 @@
 package com.segmentify.segmentifyandroidsdk
 
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import com.segmentify.segmentifyandroidsdk.controller.CouponController
 import com.segmentify.segmentifyandroidsdk.controller.EventController
 import com.segmentify.segmentifyandroidsdk.controller.SdkFields
 import com.segmentify.segmentifyandroidsdk.controller.KeyController
@@ -13,6 +17,8 @@ import com.segmentify.segmentifyandroidsdk.utils.SegmentifyUserAgent
 import com.segmentify.segmentifyandroidsdk.utils.CdpConsent
 import com.segmentify.segmentifyandroidsdk.utils.CdpUserProfileStore
 import com.segmentify.segmentifyandroidsdk.utils.CheckoutCoupon
+import com.segmentify.segmentifyandroidsdk.utils.ClaimCouponCallback
+import com.segmentify.segmentifyandroidsdk.utils.CouponCampaignListener
 import com.segmentify.segmentifyandroidsdk.utils.ClientPreferences
 import com.segmentify.segmentifyandroidsdk.utils.Constant
 import com.segmentify.segmentifyandroidsdk.utils.PushInteraction
@@ -128,6 +134,50 @@ object SegmentifyManager {
         KeyController.pendingEvents.ensureIds()
     }
 
+    /** The application's context, from config(); for the clipboard. Not an activity's, so nothing leaks. */
+    @SuppressLint("StaticFieldLeak")
+    @Volatile
+    internal var appContext: Context? = null
+
+    // Coupons of pool-linked engagement campaigns: scratch, wheel of fortune, countdown (SFY-28188).
+
+    /**
+     * Sets, or with null removes, the listener that hears the coupon
+     * campaigns of event answers: every campaign that carries a claim token.
+     * Called on the main thread, once for every event answer that has at
+     * least one coupon campaign. The events' own callbacks are not changed.
+     */
+    fun setCouponCampaignListener(listener: CouponCampaignListener?) {
+        CouponController.campaignListener = listener
+    }
+
+    /**
+     * Claims the coupon of the campaign [instanceId] with its claim [token]
+     * (CouponCampaign.claimToken), for the current user and session.
+     * [callback] is called once, on the main thread, with WIN and the coupon,
+     * LOSE, or UNAVAILABLE for anything that went wrong; an expired token is
+     * renewed once on the way. Before config() and before the SDK has its
+     * user id and session id the answer is UNAVAILABLE, without a request.
+     */
+    fun claimCoupon(token: String, instanceId: String, callback: ClaimCouponCallback) {
+        CouponController.claim(token, instanceId, callback)
+    }
+
+    /** Puts a won coupon's [code] on the clipboard. Does nothing before config(). */
+    fun copyCouponCode(code: String) {
+        val context = appContext
+        if (context == null) {
+            SegmentifyLogger.printErrorLog("Coupon code not copied: SegmentifyManager.config must be called first")
+            return
+        }
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            clipboard.setPrimaryClip(ClipData.newPlainText("Coupon code", code))
+        } catch (e: RuntimeException) {
+            SegmentifyLogger.printErrorLog("Coupon code not copied: ${e.javaClass.simpleName}")
+        }
+    }
+
     /** A logStatus call made before config(); config() stores it. */
     @Volatile
     private var logVisibleBeforeConfig: Boolean? = null
@@ -144,6 +194,7 @@ object SegmentifyManager {
         }
 
         clientPreferences = ClientPreferences(context)
+        appContext = context.applicationContext ?: context
         logVisibleBeforeConfig?.let {
             clientPreferences?.setLogVisible(it)
             logVisibleBeforeConfig = null

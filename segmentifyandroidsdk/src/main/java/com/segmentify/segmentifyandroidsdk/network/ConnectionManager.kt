@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
+import com.segmentify.segmentifyandroidsdk.network.Factories.CouponFactory
 import com.segmentify.segmentifyandroidsdk.network.Factories.EventFactory
 import com.segmentify.segmentifyandroidsdk.network.Factories.PushFactory
 import com.segmentify.segmentifyandroidsdk.network.Factories.UserSessionFactory
@@ -51,6 +52,20 @@ object ConnectionManager {
             .build()
     }
 
+    /**
+     * The client of the coupon endpoints (SFY-28188): the same headers
+     * (Origin, User-Agent), timeouts, threads and connections as [client],
+     * without its log and request observer. Claim and refresh bodies carry
+     * the claim token and the coupon code, which must never be logged or
+     * handed on, whatever SegmentifyManager.logStatus says.
+     */
+    private val couponClient: OkHttpClient by lazy {
+        val builder = client.newBuilder()
+        builder.interceptors().clear()
+        builder.networkInterceptors().clear()
+        builder.addInterceptor(Interceptor { chain -> withSdkHeaders(chain) }).build()
+    }
+
     /** Retrofit services by type and base URL. */
     private val services = ConcurrentHashMap<String, Any>()
 
@@ -70,7 +85,7 @@ object ConnectionManager {
         return chain.proceed(withHeaders)
     }
 
-    private fun <T : Any> service(baseUrl: String?, type: Class<T>, notConfigured: String): T {
+    private fun <T : Any> service(baseUrl: String?, type: Class<T>, notConfigured: String, httpClient: OkHttpClient = client): T {
         if (baseUrl.isNullOrBlank()) {
             throw SegmentifyException(notConfigured)
         }
@@ -78,7 +93,7 @@ object ConnectionManager {
             Retrofit.Builder()
                 .baseUrl(baseUrl)
                 .addConverterFactory(GsonConverterFactory.create())
-                .client(client)
+                .client(httpClient)
                 .build()
                 .create(type)
         }
@@ -91,6 +106,15 @@ object ConnectionManager {
 
     fun getEventFactory(): EventFactory {
         return service(SegmentifyManager.clientPreferences?.getApiUrl(), EventFactory::class.java, NOT_CONFIGURED)
+    }
+
+    /** The coupon claim endpoints, on the events' base URL; nothing of them is logged. */
+    internal fun getCouponFactory(): CouponFactory {
+        return service(SegmentifyManager.clientPreferences?.getApiUrl(), CouponFactory::class.java, NOT_CONFIGURED, couponClient)
+    }
+
+    internal fun getCouponClient(): OkHttpClient {
+        return couponClient
     }
 
     fun getPushFactory(): PushFactory {

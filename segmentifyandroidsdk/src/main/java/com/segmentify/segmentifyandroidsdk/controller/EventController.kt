@@ -103,6 +103,9 @@ internal object EventController {
      * never left the queue or the request failed. [onEmptyAnswer] is for
      * events that count as delivered on a 2xx answer without a body; without
      * it such an answer is an error.
+     *
+     * The coupon campaigns of every answer go to the app's
+     * CouponCampaignListener, whatever the event.
      */
     private fun <T> send(
         event: EventSnapshot,
@@ -119,6 +122,8 @@ internal object EventController {
             ConnectionManager.getEventFactory().request(ready.body(), apiKey).enqueue(object : NetworkCallback<T>() {
                 override fun onSuccess(response: T) {
                     onAnswer(response)
+                    // After the event's own answer, which it leaves as it was (SFY-28188).
+                    CouponController.deliverCampaigns(response)
                 }
 
                 override fun onEmptySuccess(error: SegmentifyException) {
