@@ -19,7 +19,19 @@ sealed interface LinkTarget {
  * types as a campaign's link is free text, and the app cannot guess a screen
  * from a web address.
  */
-fun linkTarget(link: String?): LinkTarget? = null // Not written yet: the tests come first.
+fun linkTarget(link: String?): LinkTarget? {
+    val rest = link?.trim()?.takeIf { it.startsWith(LINK_SCHEME, ignoreCase = true) }?.substring(LINK_SCHEME.length) ?: return null
+    val kind = rest.substringBefore('/').lowercase()
+    val value = rest.substringAfter('/', "").substringBefore('?').trim('/').replace("%20", " ").trim()
+    if (value.isEmpty()) {
+        return null
+    }
+    return when (kind) {
+        "product" -> LinkTarget.Product(value)
+        "category" -> LinkTarget.Category(value)
+        else -> null
+    }
+}
 
 const val LINK_SCHEME = "velamarket://"
 
@@ -69,28 +81,81 @@ class Push(private val events: PushEvents, private val knowsProduct: (String) ->
     /** Why the last link was not opened, for the push screen to show. */
     val note: StateFlow<String?> = linkNote
 
-    // Not written yet: the tests come first.
-
     fun permissionIs(granted: Boolean) {
+        allowed.value = if (granted) PushPermission.GRANTED else PushPermission.DENIED
+        registerIfReady()
     }
 
     fun tokenIs(token: String) {
+        if (token.isBlank()) {
+            return
+        }
+        deviceToken.value = token
+        registerIfReady()
     }
 
-    fun registerAgain(): String? = null
+    /** Sends the subscription once per token, and only with permission: without it nothing can be shown. */
+    private fun registerIfReady() {
+        val token = deviceToken.value ?: return
+        if (allowed.value == PushPermission.GRANTED && sentToken.value != token) {
+            sentToken.value = token
+            events.register(token)
+        }
+    }
+
+    /** Sends the subscription again, for a tester who changed the user. Refused without permission or a token. */
+    fun registerAgain(): String? {
+        if (allowed.value != PushPermission.GRANTED) {
+            return "Allow notifications first."
+        }
+        val token = deviceToken.value ?: return "The device has no token yet."
+        sentToken.value = token
+        events.register(token)
+        return null
+    }
 
     fun received(payload: SegmentifyPushPayload) {
+        lastReceived.value = payload
+        events.received(payload)
     }
 
+    /** A notification was tapped, on the button [actionId] if any; its link is opened when the app can. */
     fun tapped(payload: SegmentifyPushPayload, actionId: String? = null) {
+        lastReceived.value = payload
+        events.clicked(payload, actionId)
+        val button = payload.buttons.firstOrNull { it.actionId == actionId }
+        follow(if (button != null) button.targetUrl else payload.targetUrl)
     }
 
+    /** Opens [link] as a tapped notification would, without sending anything: the screen's test link. */
     fun follow(link: String?) {
+        toOpen.value = null
+        if (link.isNullOrBlank()) {
+            linkNote.value = null
+            return
+        }
+        val target = linkTarget(link)
+        linkNote.value = when {
+            target == null -> "Not a link this app can open: $link. It opens ${LINK_SCHEME}product/<id> and ${LINK_SCHEME}category/<name>."
+            target is LinkTarget.Product && !knowsProduct(target.id) ->
+                "The link names product ${target.id}, which the app has not loaded. The SDK cannot look a product up by its id."
+            else -> null
+        }
+        if (linkNote.value == null) {
+            toOpen.value = target
+        }
     }
 
+    /** The app opened what [open] asked for. */
     fun opened() {
+        toOpen.value = null
     }
 
+    /** Start over: the next subscription is for the new user. The permission and the token belong to the device and stay. */
     fun clear() {
+        sentToken.value = null
+        lastReceived.value = null
+        toOpen.value = null
+        linkNote.value = null
     }
 }
