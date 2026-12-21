@@ -35,7 +35,7 @@ import com.segmentify.demo.account.Profile
  * The coupons need no sign-in, so they are open from both states (SFY-28188).
  */
 @Composable
-fun AccountScreen(account: Account, onConsent: () -> Unit, onCoupons: () -> Unit) {
+fun AccountScreen(account: Account, onConsent: () -> Unit, onCoupons: () -> Unit, onPush: () -> Unit) {
     val profile by account.profile.collectAsState()
 
     val signedIn = profile
@@ -49,6 +49,7 @@ fun AccountScreen(account: Account, onConsent: () -> Unit, onCoupons: () -> Unit
             }
             HorizontalDivider(Modifier.padding(top = 12.dp))
             TextButton(onClick = onCoupons) { Text("Coupons") }
+            TextButton(onClick = onPush) { Text("Push notifications") }
         }
     }
 }
@@ -97,7 +98,7 @@ private fun SignedIn(account: Account, profile: Profile, onConsent: () -> Unit) 
     }
     HorizontalDivider()
     TextButton(onClick = onConsent) { Text("Consent and subscriptions") }
-    Text("Push, engagement and the event playground arrive in the next steps.", style = MaterialTheme.typography.bodySmall)
+    Text("Engagement and the event playground arrive in the next step.", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

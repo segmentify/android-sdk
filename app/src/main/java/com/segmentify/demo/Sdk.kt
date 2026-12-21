@@ -7,6 +7,8 @@ import com.segmentify.demo.account.Profile
 import com.segmentify.demo.coupon.CouponEvents
 import com.segmentify.demo.coupon.Coupons
 import com.segmentify.demo.devtools.RequestLog
+import com.segmentify.demo.push.Push
+import com.segmentify.demo.push.PushEvents
 import com.segmentify.demo.devtools.SdkLog
 import com.segmentify.demo.search.FacetedResults
 import com.segmentify.demo.search.InstantResults
@@ -30,11 +32,14 @@ import com.segmentify.segmentifyandroidsdk.model.CheckoutModel
 import com.segmentify.segmentifyandroidsdk.model.ClaimCouponResult
 import com.segmentify.segmentifyandroidsdk.model.Consent
 import com.segmentify.segmentifyandroidsdk.model.PageModel
+import com.segmentify.segmentifyandroidsdk.model.NotificationModel
+import com.segmentify.segmentifyandroidsdk.model.NotificationType
 import com.segmentify.segmentifyandroidsdk.model.ProductModel
 import com.segmentify.segmentifyandroidsdk.model.Purpose
 import com.segmentify.segmentifyandroidsdk.model.RecommendationModel
 import com.segmentify.segmentifyandroidsdk.model.SearchPageModel
 import com.segmentify.segmentifyandroidsdk.model.SearchResponseModel
+import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushPayload
 import com.segmentify.segmentifyandroidsdk.model.SubscribeProperties
 import com.segmentify.segmentifyandroidsdk.model.UnsubscribePayload
 import com.segmentify.segmentifyandroidsdk.model.UserModel
@@ -53,7 +58,7 @@ import kotlinx.coroutines.flow.update
  * [log], so the developer drawer shows what a screen asked the SDK to do and
  * what came back.
  */
-object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents {
+object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents, PushEvents {
     val log = SdkLog()
 
     /** The SDK's HTTP requests, once [observeRequests] has been called. */
@@ -70,6 +75,9 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents {
 
     /** The coupon campaigns of event answers, once [listenForCoupons] has been called; claims go to the SDK. */
     val coupons = Coupons(this)
+
+    /** The push flow the screens and the messaging service use: its events go to the SDK. */
+    val push = Push(this) { shop.loadedProduct(it) != null }
 
     val userId: String get() = SegmentifyManager.clientPreferences?.getUserId().orEmpty()
     val sessionId: String get() = SegmentifyManager.clientPreferences?.getSessionId().orEmpty()
@@ -90,6 +98,7 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents {
         shop.basket.clear()
         account.clear()
         coupons.clear()
+        push.clear()
         log.clear()
         requests.clear()
         resets.update { it + 1 }
@@ -361,5 +370,28 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents {
                 callConsent = consent(ConsentChannel.CALL)
             )
         )
+    }
+
+    // The push flow. None of these calls has a callback: the request log shows whether they arrived.
+    // The call log gets no token: it identifies the device.
+
+    override fun register(token: String) {
+        log.sent("Push subscription")
+        // The demo shows a notification's buttons itself, so it asks for them; the SDK does not remember this.
+        SegmentifyManager.enablePushActions(true)
+        val subscription = NotificationModel()
+        subscription.type = NotificationType.PERMISSION_INFO
+        subscription.deviceToken = token
+        SegmentifyManager.sendNotification(subscription)
+    }
+
+    override fun received(payload: SegmentifyPushPayload) {
+        log.sent("Notification view", payload.instanceId.orEmpty())
+        SegmentifyManager.handlePushReceived(payload)
+    }
+
+    override fun clicked(payload: SegmentifyPushPayload, actionId: String?) {
+        log.sent("Notification click", listOfNotNull(payload.instanceId, actionId).joinToString(" · "))
+        SegmentifyManager.handlePushClicked(payload, actionId)
     }
 }

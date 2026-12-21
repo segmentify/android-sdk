@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,8 @@ import androidx.compose.ui.platform.testTag
 import com.segmentify.demo.Sdk
 import com.segmentify.demo.account.Account
 import com.segmentify.demo.coupon.Coupons
+import com.segmentify.demo.push.LinkTarget
+import com.segmentify.demo.push.Push
 import com.segmentify.demo.shop.Product
 import com.segmentify.demo.shop.ProductRow
 import com.segmentify.demo.search.Search
@@ -58,6 +61,10 @@ private sealed interface Pushed {
         override val title get() = "Consent"
     }
 
+    data object PushNotifications : Pushed {
+        override val title get() = "Push"
+    }
+
     data object CouponCampaigns : Pushed {
         override val title get() = "Coupons"
     }
@@ -75,11 +82,19 @@ private sealed interface Pushed {
  * The app: four tabs, and the screens a tab opens on top of itself. The tab
  * bar stays visible; choosing a tab closes what was opened.
  *
- * [shop], [search], [account] and [coupons] are the SDK-backed ones unless a test brings its own.
+ * [shop], [search], [account], [coupons] and [push] are the SDK-backed ones unless a test brings its own.
+ * [onAskPermission] asks the system to let the app show notifications; only an activity can.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Account = Sdk.account, coupons: Coupons = Sdk.coupons) {
+fun DemoScreen(
+    shop: Shop = Sdk.shop,
+    search: Search = Sdk.search,
+    account: Account = Sdk.account,
+    coupons: Coupons = Sdk.coupons,
+    push: Push = Sdk.push,
+    onAskPermission: () -> Unit = {}
+) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     // Not saved across a configuration change: the screens hold products, which came from the network.
@@ -90,6 +105,17 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Acco
     val top = pushed.lastOrNull()
     val openProduct: (Product, ProductRow?) -> Unit = { product, from -> pushed = pushed + Pushed.ProductDetail(product, from) }
     BackHandler(enabled = top != null) { pushed = pushed.dropLast(1) }
+
+    // A tapped notification's link: open its screen on top of whatever is shown.
+    val linked by push.open.collectAsState()
+    LaunchedEffect(linked) {
+        when (val target = linked) {
+            is LinkTarget.Category -> pushed = pushed + Pushed.Category(target.name)
+            is LinkTarget.Product -> shop.loadedProduct(target.id)?.let { pushed = pushed + Pushed.ProductDetail(it, null) }
+            null -> return@LaunchedEffect
+        }
+        push.opened()
+    }
 
     MaterialTheme {
         Scaffold(
@@ -129,6 +155,7 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Acco
                     is Pushed.SearchResults -> SearchResultsScreen(search, top.query) { openProduct(it, null) }
                     Pushed.Consent -> ConsentScreen(account)
                     Pushed.CouponCampaigns -> CouponsScreen(coupons)
+                    Pushed.PushNotifications -> PushScreen(push, onAskPermission)
                     Pushed.Checkout -> CheckoutScreen(
                         shop,
                         onPlaced = { pushed = listOf(Pushed.OrderPlaced(it)) },
@@ -156,7 +183,8 @@ fun DemoScreen(shop: Shop = Sdk.shop, search: Search = Sdk.search, account: Acco
                         DemoTab.ACCOUNT -> AccountScreen(
                             account,
                             onConsent = { pushed = pushed + Pushed.Consent },
-                            onCoupons = { pushed = pushed + Pushed.CouponCampaigns }
+                            onCoupons = { pushed = pushed + Pushed.CouponCampaigns },
+                            onPush = { pushed = pushed + Pushed.PushNotifications }
                         )
                     }
                 }

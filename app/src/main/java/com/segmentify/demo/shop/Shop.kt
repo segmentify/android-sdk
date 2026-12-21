@@ -34,6 +34,12 @@ class Shop(
     /** Rows already reported as seen since their page last answered. */
     private val seen = HashSet<ProductRow>()
 
+    /** Every product a recommendation row has brought: the only products the app can show. */
+    private val loaded = HashMap<String, Product>()
+
+    /** The product with [id], if a row has brought it. The SDK has no call that looks a product up. */
+    fun loadedProduct(id: String): Product? = loaded[id]
+
     /** A page was opened; [onRows] gets its recommendation rows. */
     fun openPage(category: String, subCategory: String? = null, onRows: (List<ProductRow>) -> Unit) {
         events.pageView(category, subCategory, fresh(onRows))
@@ -42,6 +48,7 @@ class Shop(
     /** [onRows], for rows that count as not seen yet: a page that answers again shows its rows anew. */
     private fun fresh(onRows: (List<ProductRow>) -> Unit): (List<ProductRow>) -> Unit = { rows ->
         seen.removeAll(rows.toSet())
+        rows.forEach { row -> row.products.forEach { loaded[it.id] = it } }
         onRows(rows)
     }
 
