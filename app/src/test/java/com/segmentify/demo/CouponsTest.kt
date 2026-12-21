@@ -184,4 +184,20 @@ class CouponsTest {
         assertEquals(emptyList<CouponCampaign>(), coupons.campaigns.value)
         assertEquals(ClaimState.Idle, coupons.state("eng_wheel"))
     }
+
+    @Test
+    fun anAnswerThatArrivesAfterStartingOverIsDropped() {
+        coupons.receive(listOf(wheel))
+        coupons.play("eng_wheel")
+
+        coupons.clear()
+        events.answer("eng_wheel", win())
+
+        assertEquals(ClaimState.Idle, coupons.state("eng_wheel"))
+        // The new visitor's answer brings the same campaign: it can be played, and shows nothing of the old claim.
+        coupons.receive(listOf(wheel.copy(claimToken = "token-wheel-2")))
+        assertTrue(coupons.canPlay("eng_wheel"))
+        assertTrue(coupons.play("eng_wheel"))
+        assertEquals(listOf("CLAIM eng_wheel token-wheel", "CLAIM eng_wheel token-wheel-2"), events.sent)
+    }
 }

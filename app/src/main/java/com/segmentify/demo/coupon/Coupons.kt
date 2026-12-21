@@ -81,7 +81,8 @@ class Coupons(private val events: CouponEvents) {
         }
         claims.update { it + (instanceId to ClaimState.Claiming) }
         events.claimCoupon(campaign.claimToken, instanceId) { result ->
-            claims.update { it + (instanceId to stateOf(result)) }
+            // Only a claim on its way can finish: after a start over, the old visitor's answer is dropped.
+            claims.update { if (it[instanceId] == ClaimState.Claiming) it + (instanceId to stateOf(result)) else it }
         }
         return true
     }
