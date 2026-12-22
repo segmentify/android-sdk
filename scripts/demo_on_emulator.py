@@ -192,7 +192,8 @@ def walk(push_minutes, push_only=False):
             say("FAILED: no product with a price on the home page")
 
         # Category
-        if tap("Home", then="Clothing") and tap("Clothing", then="Back"):
+        # "Back" on the product page has returned to the home page. "Home" is not tapped: a category has that name too.
+        if tap("Clothing", then="Back"):
             time.sleep(8)
             keep("category")
             if first_product() is None:
