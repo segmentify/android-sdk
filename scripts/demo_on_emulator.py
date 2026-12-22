@@ -38,6 +38,8 @@ def shell(command, timeout=60):
 
 
 def say(line):
+    # The log of a public repository is public: a device's push token stays out of it.
+    line = re.sub(r"[\w-]{15,}:APA91[\w-]+", "<the device's token>", line)
     print(line, flush=True)
     report.append(line)
 
@@ -92,7 +94,7 @@ def keep(name, whole=False):
     stem = f"{step_no:02d}-{name}"
     (out / f"{stem}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     texts = [label(node) for node in nodes() if label(node)]
-    (out / f"{stem}.txt").write_text("\n".join(texts) + "\n")
+    (out / f"{stem}.txt").write_text(re.sub(r"[\w-]{15,}:APA91[\w-]+", "<the device's token>", "\n".join(texts)) + "\n")
     if whole:
         say(f"[{stem}]\n" + "\n".join(texts))
     else:
