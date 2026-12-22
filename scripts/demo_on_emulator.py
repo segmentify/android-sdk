@@ -76,15 +76,18 @@ def find(pattern, wait=20):
         time.sleep(1)
 
 
-def keep(name):
-    """A screenshot and the text of the screen, under the step's number."""
+def keep(name, whole=False):
+    """A screenshot and the text of the screen, under the step's number. The report gets the start of each text, or all of it."""
     global step_no
     step_no += 1
     stem = f"{step_no:02d}-{name}"
     (out / f"{stem}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     texts = [label(node) for node in nodes() if label(node)]
     (out / f"{stem}.txt").write_text("\n".join(texts) + "\n")
-    say(f"[{stem}] " + " | ".join(text.replace("\n", " ")[:80] for text in texts)[:1500])
+    if whole:
+        say(f"[{stem}]\n" + "\n".join(texts))
+    else:
+        say(f"[{stem}] " + " | ".join(text.replace("\n", " ")[:80] for text in texts)[:1500])
 
 
 def tap(pattern, wait=20, required=True):
@@ -219,10 +222,19 @@ def walk(push_minutes):
     if tap("Developer"):
         time.sleep(2)
         keep("developer")
-        for page in range(1, 9):
-            shell("input swipe 500 1700 500 500 400")
-            time.sleep(1)
-            keep(f"developer-{page}")
+        shell("input swipe 500 1700 500 500 400")
+        time.sleep(1)
+        keep("developer-requests")
+        # What the first page view (the home page's) sent and what came back.
+        views = [node for node in nodes() if label(node) == "PAGE_VIEW"]
+        if views:
+            x, y = center(views[-1])
+            shell(f"input tap {x} {y}")
+            time.sleep(2)
+            for page in range(1, 5):
+                keep(f"developer-home-page-view-{page}", whole=True)
+                shell("input swipe 500 1700 500 700 400")
+                time.sleep(1)
         shell("input keyevent KEYCODE_BACK")
 
     if push_minutes > 0:
@@ -260,6 +272,10 @@ try:
     walk(int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else 0)
 finally:
     (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", timeout=120))
+    say("Device log, Firebase and the app:")
+    for line in [line for line in (out / "logcat.txt").read_text().splitlines()
+                 if re.search(r"Firebase|FCM|FIS|Segmentify|segmentify|GoogleApiManager|AndroidRuntime", line)][:200]:
+        say("  " + line[:400])
     crashes = [line for line in (out / "logcat.txt").read_text().splitlines() if "FATAL EXCEPTION" in line]
     if crashes:
         failed.append("crash")
