@@ -6,10 +6,12 @@ step saves a screenshot and the screen's text to the output directory. A step
 that cannot find its text is written to the report and the walk goes on, so
 one run shows everything that is wrong. The exit code is 1 if a step failed.
 
-    python3 scripts/demo_on_emulator.py app/build/outputs/apk/debug/app-debug.apk out [minutes]
+    python3 scripts/demo_on_emulator.py app/build/outputs/apk/debug/app-debug.apk out [minutes] [true]
 
 With minutes, the walk ends by waiting that long for a notification to this
-app, shows it and taps it.
+app, shows it and taps it. With true after it, the shop, search and account
+steps are left out: the app is started, notifications are allowed and the
+walk waits.
 """
 import re
 import subprocess
@@ -155,7 +157,7 @@ def first_product():
     return None
 
 
-def walk(push_minutes):
+def walk(push_minutes, push_only=False):
     say(adb("install", "-r", sys.argv[1], timeout=300).strip())
     # A freshly started emulator can lack a network for some seconds, and does not answer pings.
     time.sleep(20)
@@ -171,75 +173,77 @@ def walk(push_minutes):
         failed.append("home recommendations")
         say("FAILED: the home page shows no recommendation rows")
 
-    # A product of the home page, added to the basket
-    product = first_product()
-    if product is not None:
-        x, y = center(product)
-        shell(f"input tap {x} {y}")
-        time.sleep(8)
-        keep("product")
-        if tap("Add to basket"):
-            keep("product-added")
-        shell("input swipe 500 1700 500 500 400")
-        time.sleep(2)
-        keep("product-lower")
-        tap("Back", required=False)
-    else:
-        failed.append("home products")
-        say("FAILED: no product with a price on the home page")
-
-    # Category
-    if tap("Home", then="Clothing") and tap("Clothing", then="Back"):
-        time.sleep(8)
-        keep("category")
-        if first_product() is None:
-            failed.append("category products")
-            say("FAILED: no product with a price on the category screen")
-
-    # Search
-    if tap("Search", then="Search products"):
-        time.sleep(4)
-        keep("search-before-typing")
-        type_into("Search products", "shirt")
-        time.sleep(5)
-        keep("search-as-you-type")
-        hide_keyboard()
-        if tap("See all results", required=False):
-            time.sleep(6)
-            keep("search-results")
-            expect(r"\d+ results for .*", "the results page shows a result count", wait=10)
-
-    # Basket and checkout
-    if tap(r"Basket( \(\d+\))?"):
-        time.sleep(3)
-        keep("basket")
-        if tap("Checkout", required=False):
-            keep("checkout")
-            tap("Continue to payment")
-            keep("checkout-payment")
-            tap("Place order")
-            time.sleep(4)
-            keep("order-placed")
-            expect("Order number .*", "an order is placed", wait=10)
-        else:
-            failed.append("basket")
-            say("FAILED: the basket has no Checkout button, so nothing was added to it")
-
-    # Account
-    if tap("Account", then="Coupons"):
-        keep("account")
-        type_into("E-mail", "ci-emulator@example.com")
-        hide_keyboard()
-        type_into(r"Full name \(to register\)", "Emulator%sRun")
-        hide_keyboard()
-        tap("Register")
-        time.sleep(4)
-        keep("account-registered")
-        expect("Signed in", "registering signs the user in", wait=10)
-        if tap("Consent and subscriptions", required=False):
+    if not push_only:
+        # A product of the home page, added to the basket
+        product = first_product()
+        if product is not None:
+            x, y = center(product)
+            shell(f"input tap {x} {y}")
+            time.sleep(8)
+            keep("product")
+            if tap("Add to basket"):
+                keep("product-added")
+            shell("input swipe 500 1700 500 500 400")
             time.sleep(2)
-            keep("consent")
-            tap("Back")
+            keep("product-lower")
+            tap("Back", required=False)
+        else:
+            failed.append("home products")
+            say("FAILED: no product with a price on the home page")
+
+        # Category
+        # "Back" on the product page has returned to the home page. "Home" is not tapped: a category has that name too.
+        if tap("Clothing", then="Back"):
+            time.sleep(8)
+            keep("category")
+            if first_product() is None:
+                failed.append("category products")
+                say("FAILED: no product with a price on the category screen")
+
+        # Search
+        if tap("Search", then="Search products"):
+            time.sleep(4)
+            keep("search-before-typing")
+            type_into("Search products", "shirt")
+            time.sleep(5)
+            keep("search-as-you-type")
+            hide_keyboard()
+            if tap("See all results", required=False):
+                time.sleep(6)
+                keep("search-results")
+                expect(r"\d+ results for .*", "the results page shows a result count", wait=10)
+
+        # Basket and checkout
+        if tap(r"Basket( \(\d+\))?"):
+            time.sleep(3)
+            keep("basket")
+            if tap("Checkout", required=False):
+                keep("checkout")
+                tap("Continue to payment")
+                keep("checkout-payment")
+                tap("Place order")
+                time.sleep(4)
+                keep("order-placed")
+                expect("Order number .*", "an order is placed", wait=10)
+            else:
+                failed.append("basket")
+                say("FAILED: the basket has no Checkout button, so nothing was added to it")
+
+        # Account
+        if tap("Account", then="Coupons"):
+            keep("account")
+            type_into("E-mail", "ci-emulator@example.com")
+            hide_keyboard()
+            type_into(r"Full name \(to register\)", "Emulator%sRun")
+            hide_keyboard()
+            tap("Register")
+            time.sleep(4)
+            keep("account-registered")
+            expect("Signed in", "registering signs the user in", wait=10)
+            if tap("Consent and subscriptions", required=False):
+                time.sleep(2)
+                keep("consent")
+                tap("Back")
 
     # Push
     if tap("Account", then="Coupons") and tap("Push notifications", then="Device token"):
@@ -305,7 +309,7 @@ def wait_for_push(minutes):
 
 
 try:
-    walk(int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else 0)
+    walk(int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else 0, push_only=len(sys.argv) > 4 and sys.argv[4] == "true")
 finally:
     (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", timeout=120))
     say("Device log, Firebase and the app:")
