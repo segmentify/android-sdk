@@ -49,9 +49,18 @@ def nodes():
         text = adb("exec-out", "cat", "/sdcard/window.xml")
         if text.startswith("<?xml"):
             try:
-                return list(ET.fromstring(text).iter("node"))
+                found = list(ET.fromstring(text).iter("node"))
             except ET.ParseError:
-                pass
+                found = None
+            if found is not None:
+                # A slow emulator's "X isn't responding" dialog covers the app: wait, as a person would.
+                waits = [node for node in found if label(node) == "Wait"]
+                if waits and any("isn't responding" in label(node) for node in found):
+                    x, y = center(waits[0])
+                    shell(f"input tap {x} {y}")
+                    time.sleep(3)
+                    continue
+                return found
         time.sleep(2)
     return []
 
@@ -134,13 +143,8 @@ def first_product():
 
 def walk(push_minutes):
     say(adb("install", "-r", sys.argv[1], timeout=300).strip())
-    # A freshly started emulator can lack a network for some seconds.
-    for _ in range(30):
-        if "1 received" in shell("ping -c 1 -W 2 per2.segmentify.com"):
-            break
-        time.sleep(2)
-    else:
-        say("The emulator cannot reach per2.segmentify.com; going on")
+    # A freshly started emulator can lack a network for some seconds, and does not answer pings.
+    time.sleep(20)
     shell("logcat -c")
     shell(f"am start -W -n {PACKAGE}/{ACTIVITY}")
 
@@ -283,7 +287,7 @@ finally:
     (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", timeout=120))
     say("Device log, Firebase and the app:")
     for line in [line for line in (out / "logcat.txt").read_text().splitlines()
-                 if re.search(r"Firebase|FCM|FIS_|Installations|GoogleApiManager|GmsClient|AndroidRuntime|E/Segmentify|W/Segmentify", line)
+                 if re.search(r"Firebase|FCM|FIS_|Installations|GoogleApiManager|GmsClient|FATAL EXCEPTION|E/Segmentify|W/Segmentify", line)
                  and not re.search(r"AppsFilter|Verification of|HeartBeat|SharedPreferencesImpl", line)][:150]:
         say("  " + line[:400])
     crashes = [line for line in (out / "logcat.txt").read_text().splitlines() if "FATAL EXCEPTION" in line]
