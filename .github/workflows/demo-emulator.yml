@@ -11,6 +11,10 @@ on:
       push_minutes:
         description: Minutes to wait for a notification at the end (0 = do not wait)
         default: "0"
+      push_only:
+        description: Leave out the shop, search and account steps
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/demo-emulator.yml
@@ -55,7 +59,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: python3 scripts/demo_on_emulator.py app/build/outputs/apk/debug/app-debug.apk emulator-walk ${{ inputs.push_minutes || '0' }}
+          script: python3 scripts/demo_on_emulator.py app/build/outputs/apk/debug/app-debug.apk emulator-walk ${{ inputs.push_minutes || '0' }} ${{ inputs.push_only || 'false' }}
 
       - name: Upload what the walk saw
         if: always()
