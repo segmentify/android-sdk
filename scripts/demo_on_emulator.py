@@ -101,17 +101,21 @@ def keep(name, whole=False):
         say(f"[{stem}] " + " | ".join(text.replace("\n", " ")[:80] for text in texts)[:1500])
 
 
-def tap(pattern, wait=20, required=True):
-    node = find(pattern, wait)
-    if node is None:
-        if required:
-            failed.append(pattern)
-            say(f"FAILED: nothing on the screen reads {pattern!r}")
-        return False
-    x, y = center(node)
-    shell(f"input tap {x} {y}")
-    time.sleep(2)
-    return True
+def tap(pattern, wait=20, required=True, then=None):
+    """Taps the text. With then, the tap is repeated until that text shows: a busy emulator drops taps."""
+    for _ in range(3):
+        node = find(pattern, wait)
+        if node is None:
+            break
+        x, y = center(node)
+        shell(f"input tap {x} {y}")
+        time.sleep(2)
+        if then is None or find(then, 8) is not None:
+            return True
+    if required:
+        failed.append(pattern)
+        say(f"FAILED: nothing on the screen reads {pattern!r}" if then is None else f"FAILED: tapping {pattern!r} did not lead to {then!r}")
+    return False
 
 
 def expect(pattern, what, wait=30):
@@ -124,9 +128,17 @@ def expect(pattern, what, wait=30):
 
 
 def type_into(field, text):
-    if tap(field):
+    """Types into the field with that label, again if the text did not arrive."""
+    shown = text.replace("%s", " ")
+    for _ in range(3):
+        if not tap(field, required=False):
+            break
         shell(f"input text '{text}'")
-        time.sleep(1)
+        time.sleep(2)
+        if find(re.escape(shown), 5) is not None:
+            return
+    failed.append(f"typing into {field}")
+    say(f"FAILED: could not type {shown!r} into {field!r}")
 
 
 def hide_keyboard():
@@ -160,7 +172,7 @@ def walk(push_minutes):
         say("FAILED: the home page shows no recommendation rows")
 
     # Category
-    if tap("Clothing"):
+    if tap("Clothing", then="Back"):
         time.sleep(8)
         keep("category")
         product = first_product()
@@ -176,7 +188,7 @@ def walk(push_minutes):
             say("FAILED: no product with a price on the category screen")
 
     # Search
-    if tap("Search"):
+    if tap("Search", then="Search products"):
         time.sleep(4)
         keep("search-before-typing")
         type_into("Search products", "shirt")
@@ -205,7 +217,7 @@ def walk(push_minutes):
             say("FAILED: the basket has no Checkout button, so nothing was added to it")
 
     # Account
-    if tap("Account"):
+    if tap("Account", then="Coupons"):
         keep("account")
         type_into("E-mail", "ci-emulator@example.com")
         hide_keyboard()
@@ -221,7 +233,7 @@ def walk(push_minutes):
             tap("Back")
 
     # Push
-    if tap("Account") and tap("Push notifications"):
+    if tap("Account", then="Coupons") and tap("Push notifications", then="Device token"):
         keep("push-before-permission")
         if tap("Allow notifications", required=False):
             tap("Allow", wait=10)
@@ -234,7 +246,7 @@ def walk(push_minutes):
             say("FAILED: Firebase gave the device no token in 90 seconds")
 
     # Developer drawer
-    if tap("Developer"):
+    if tap("Developer", then="Ids"):
         time.sleep(2)
         keep("developer")
         shell("input swipe 500 1700 500 500 400")
