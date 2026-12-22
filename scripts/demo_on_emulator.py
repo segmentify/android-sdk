@@ -313,10 +313,6 @@ finally:
                  if re.search(r"Firebase|FCM|FIS_|Installations|GoogleApiManager|GmsClient|FATAL EXCEPTION|E/Segmentify|W/Segmentify", line)
                  and not re.search(r"AppsFilter|Verification of|HeartBeat|SharedPreferencesImpl", line)][:150]:
         say("  " + line[:400])
-    say("Device log, page views sent and answered:")
-    for line in [line for line in (out / "logcat.txt").read_text().splitlines()
-                 if "okhttp" in line and re.search(r'"name":"PAGE_VIEW"|"responses":', line)][:30]:
-        say("  " + re.sub(r'"(image|url|imageXS|imageS|imageM|imageL|imageXL)":"[^"]*",?', "", line)[:1800])
     crashes = [line for line in (out / "logcat.txt").read_text().splitlines() if "FATAL EXCEPTION" in line]
     if crashes:
         failed.append("crash")
