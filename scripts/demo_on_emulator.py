@@ -134,6 +134,13 @@ def first_product():
 
 def walk(push_minutes):
     say(adb("install", "-r", sys.argv[1], timeout=300).strip())
+    # A freshly started emulator can lack a network for some seconds.
+    for _ in range(30):
+        if "1 received" in shell("ping -c 1 -W 2 per2.segmentify.com"):
+            break
+        time.sleep(2)
+    else:
+        say("The emulator cannot reach per2.segmentify.com; going on")
     shell("logcat -c")
     shell(f"am start -W -n {PACKAGE}/{ACTIVITY}")
 
@@ -212,11 +219,13 @@ def walk(push_minutes):
         keep("push-before-permission")
         if tap("Allow notifications", required=False):
             tap("Allow", wait=10)
-        time.sleep(15)
-        keep("push-after-permission")
+        deadline = time.time() + 90
+        while time.time() < deadline and find("The device has no token yet.", wait=0) is not None:
+            time.sleep(5)
+        keep("push-after-permission", whole=True)
         if find("The device has no token yet.", wait=0) is not None:
             failed.append("push token")
-            say("FAILED: Firebase gave the device no token")
+            say("FAILED: Firebase gave the device no token in 90 seconds")
 
     # Developer drawer
     if tap("Developer"):
@@ -274,7 +283,8 @@ finally:
     (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", timeout=120))
     say("Device log, Firebase and the app:")
     for line in [line for line in (out / "logcat.txt").read_text().splitlines()
-                 if re.search(r"Firebase|FCM|FIS|Segmentify|segmentify|GoogleApiManager|AndroidRuntime", line)][:200]:
+                 if re.search(r"Firebase|FCM|FIS_|Installations|GoogleApiManager|GmsClient|AndroidRuntime|E/Segmentify|W/Segmentify", line)
+                 and not re.search(r"AppsFilter|Verification of|HeartBeat|SharedPreferencesImpl", line)][:150]:
         say("  " + line[:400])
     crashes = [line for line in (out / "logcat.txt").read_text().splitlines() if "FATAL EXCEPTION" in line]
     if crashes:
