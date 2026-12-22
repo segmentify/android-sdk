@@ -171,19 +171,28 @@ def walk(push_minutes):
         failed.append("home recommendations")
         say("FAILED: the home page shows no recommendation rows")
 
+    # A product of the home page, added to the basket
+    product = first_product()
+    if product is not None:
+        x, y = center(product)
+        shell(f"input tap {x} {y}")
+        time.sleep(8)
+        keep("product")
+        if tap("Add to basket"):
+            keep("product-added")
+        shell("input swipe 500 1700 500 500 400")
+        time.sleep(2)
+        keep("product-lower")
+        tap("Back", required=False)
+    else:
+        failed.append("home products")
+        say("FAILED: no product with a price on the home page")
+
     # Category
-    if tap("Clothing", then="Back"):
+    if tap("Home", then="Clothing") and tap("Clothing", then="Back"):
         time.sleep(8)
         keep("category")
-        product = first_product()
-        if product is not None:
-            x, y = center(product)
-            shell(f"input tap {x} {y}")
-            time.sleep(6)
-            keep("product")
-            if tap("Add to basket"):
-                keep("product-added")
-        else:
+        if first_product() is None:
             failed.append("category products")
             say("FAILED: no product with a price on the category screen")
 
