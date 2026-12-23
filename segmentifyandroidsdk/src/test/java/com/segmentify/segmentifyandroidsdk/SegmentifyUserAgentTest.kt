@@ -34,7 +34,25 @@ class SegmentifyUserAgentTest {
     fun charactersThatWouldBreakTheFormatAreRemoved() {
         val header = SegmentifyUserAgent.make("2.2.9 beta", "14 (U)", "Galaxy;S24 Ayşe\n", "com.acme/shop app", "2.3.1 (45)")
 
-        assertEquals("SegmentifySDK/2.2.9beta (android; Android 14U; GalaxyS24 Aye) com.acmeshopapp/2.3.145", header)
+        assertEquals("SegmentifySDK/2.2.9_beta (android; Android 14_U; GalaxyS24 Aye) com.acmeshopapp/2.3.1_45", header)
         assertTrue(header.all { it.code in 0x20..0x7E })
+    }
+
+    /** SFY-29264: "14 15" must not reach the backend as "1415". */
+    @Test
+    fun spacesInVersionsBecomeUnderscores() {
+        assertEquals(
+            "SegmentifySDK/2.2.9_rc_1 (android; Android 14_15; Pixel 8) com.acme.shop/2.3_beta",
+            SegmentifyUserAgent.make("2.2.9 rc 1", "14 15", "Pixel 8", "com.acme.shop", "2.3 beta")
+        )
+    }
+
+    /** SFY-29264: the backend refuses a header over 256 characters. */
+    @Test
+    fun partsAreCapped() {
+        assertEquals(
+            "SegmentifySDK/2.2.9 (android; Android 1234567890123456; ${"M".repeat(50)}) ${"a".repeat(100)}/${"1".repeat(24)}",
+            SegmentifyUserAgent.make("2.2.9", "12345678901234567890", "M".repeat(60), "a".repeat(120), "1".repeat(30))
+        )
     }
 }
