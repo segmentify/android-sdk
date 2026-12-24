@@ -7,8 +7,6 @@
     <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <uses-permission android:name="com.name.name.permission.C2D_MESSAGE" android:protectionLevel="normal" />
-
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -16,7 +14,7 @@
         android:name="com.segmentify.demo.DemoApp"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/Theme.Demo">
 
         <!-- The demo app (SFY-28799). -->
         <activity
@@ -30,29 +28,6 @@
             </intent-filter>
         </activity>
 
-        <!-- The old sample screens. They stay until the demo app covers what
-             they do, and are no longer on the launcher. -->
-        <activity android:name=".EventActivity"
-            android:exported="false" />
-
-        <activity android:name=".MainActivity"
-            android:launchMode="singleTask"
-            android:exported="true">
-
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="myapp" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".ProductDetailActivity"
-            android:parentActivityName=".MainActivity">
-        </activity>
-
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_ic_notification" />
@@ -63,8 +38,7 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="@string/default_notification_channel_id" />
 
-        <!-- The demo's service. The old sample's MyFirebaseMessagingService is no
-             longer registered: Firebase delivers to one service only. -->
+        <!-- The demo's service: shows a notification and reports it to the SDK. -->
         <service
             android:name="com.segmentify.demo.push.DemoMessagingService"
             android:exported="false">
