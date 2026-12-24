@@ -250,13 +250,25 @@ def walk(push_minutes, push_only=False):
         keep("push-before-permission")
         if tap("Allow notifications", required=False):
             tap("Allow", wait=10)
-        deadline = time.time() + 90
-        while time.time() < deadline and find("The device has no token yet.", wait=0) is not None:
-            time.sleep(5)
+        # Firebase can refuse a freshly booted emulator ("AUTHENTICATION_FAILED") and does not try
+        # again; the app asks for the token once, when it starts. So the app is started again.
+        for attempt in range(4):
+            deadline = time.time() + 60
+            while time.time() < deadline and find("The device has no token yet.", wait=0) is not None:
+                time.sleep(5)
+            if find("The device has no token yet.", wait=0) is None or attempt == 3:
+                break
+            say(f"No token after start {attempt + 1}; starting the app again")
+            time.sleep(60)
+            shell(f"am force-stop {PACKAGE}")
+            shell(f"am start -W -n {PACKAGE}/{ACTIVITY}")
+            time.sleep(8)
+            if not (tap("Account", then="Coupons") and tap("Push notifications", then="Device token")):
+                break
         keep("push-after-permission", whole=True)
         if find("The device has no token yet.", wait=0) is not None:
             failed.append("push token")
-            say("FAILED: Firebase gave the device no token in 90 seconds")
+            say("FAILED: Firebase gave the device no token, also after the app was started again three times")
 
     # Developer drawer
     if tap("Developer", then="Ids"):
