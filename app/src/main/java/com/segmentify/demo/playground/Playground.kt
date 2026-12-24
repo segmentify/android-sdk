@@ -60,27 +60,73 @@ class Playground(private val events: PlaygroundEvents, private val products: () 
     val note: StateFlow<String?> = noteState.asStateFlow()
 
     /** The products that can be made favourites: the first few the shop has loaded. */
-    fun candidates(): List<Product> = emptyList()
+    fun candidates(): List<Product> = products().take(MAX_CANDIDATES)
 
-    fun sendCustom(type: String) {}
+    fun sendCustom(type: String) {
+        val name = type.trim()
+        if (name.isEmpty()) {
+            noteState.value = "Give the custom event a type: the SDK sends none without it."
+            return
+        }
+        events.custom(name)
+        noteState.value = "Sent the custom event $name."
+    }
 
     /** The banners came into view: the group's view, then an impression for each banner. */
-    fun showBanners() {}
+    fun showBanners() {
+        events.bannerGroupViewed(GROUP, banners)
+        banners.forEach { events.bannerImpression(it) }
+        noteState.value = "Sent the group's view and ${banners.size} impressions."
+    }
 
-    fun tapBanner(banner: Banner) {}
+    fun tapBanner(banner: Banner) {
+        events.bannerClicked(banner)
+        noteState.value = "Sent the click of \"${banner.title}\"."
+    }
 
-    fun updateBanner(banner: Banner) {}
+    fun updateBanner(banner: Banner) {
+        events.bannerUpdated(banner)
+        noteState.value = "Sent the update of \"${banner.title}\"."
+    }
 
-    fun addFavourite(product: Product) {}
+    fun addFavourite(product: Product) {
+        if (favouriteState.value.any { it.id == product.id }) {
+            noteState.value = "${product.name} is a favourite already."
+            return
+        }
+        favouriteState.value = favouriteState.value + product
+        events.wishlistAdded(product.id)
+        noteState.value = "Added ${product.name} to the favourites."
+    }
 
-    fun removeFavourite(product: Product) {}
+    fun removeFavourite(product: Product) {
+        if (favouriteState.value.none { it.id == product.id }) {
+            return
+        }
+        favouriteState.value = favouriteState.value.filterNot { it.id == product.id }
+        events.wishlistRemoved(product.id)
+        noteState.value = "Removed ${product.name} from the favourites."
+    }
 
-    fun openFavourite(product: Product) {}
+    fun openFavourite(product: Product) {
+        if (favouriteState.value.none { it.id == product.id }) {
+            return
+        }
+        events.wishlistProductOpened(product.id)
+        noteState.value = "Sent that ${product.name} was opened from the favourites."
+    }
 
-    fun viewFavourites() {}
+    fun viewFavourites() {
+        val ids = favouriteState.value.map { it.id }
+        events.favouritesViewed(ids)
+        noteState.value = "Sent the list of ${ids.size} favourite(s)."
+    }
 
     /** A new user starts with no favourites. */
-    fun clear() {}
+    fun clear() {
+        favouriteState.value = emptyList()
+        noteState.value = null
+    }
 
     companion object {
         const val GROUP = "Home Page Slider"
