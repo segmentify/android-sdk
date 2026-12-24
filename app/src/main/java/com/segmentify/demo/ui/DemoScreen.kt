@@ -27,6 +27,7 @@ import com.segmentify.demo.Sdk
 import com.segmentify.demo.account.Account
 import com.segmentify.demo.coupon.Coupons
 import com.segmentify.demo.push.LinkTarget
+import com.segmentify.demo.playground.Playground
 import com.segmentify.demo.push.Push
 import com.segmentify.demo.shop.Product
 import com.segmentify.demo.shop.ProductRow
@@ -69,6 +70,14 @@ private sealed interface Pushed {
         override val title get() = "Coupons"
     }
 
+    data object Engagement : Pushed {
+        override val title get() = "Engagement"
+    }
+
+    data object EventPlayground : Pushed {
+        override val title get() = "Playground"
+    }
+
     data object Checkout : Pushed {
         override val title get() = "Checkout"
     }
@@ -82,7 +91,7 @@ private sealed interface Pushed {
  * The app: four tabs, and the screens a tab opens on top of itself. The tab
  * bar stays visible; choosing a tab closes what was opened.
  *
- * [shop], [search], [account], [coupons] and [push] are the SDK-backed ones unless a test brings its own.
+ * [shop], [search], [account], [coupons], [push] and [playground] are the SDK-backed ones unless a test brings its own.
  * [onAskPermission] asks the system to let the app show notifications; only an activity can.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,6 +102,7 @@ fun DemoScreen(
     account: Account = Sdk.account,
     coupons: Coupons = Sdk.coupons,
     push: Push = Sdk.push,
+    playground: Playground = Sdk.playground,
     onAskPermission: () -> Unit = {}
 ) {
     var tab by rememberSaveable { mutableStateOf(DemoTab.HOME) }
@@ -156,6 +166,8 @@ fun DemoScreen(
                     Pushed.Consent -> ConsentScreen(account)
                     Pushed.CouponCampaigns -> CouponsScreen(coupons)
                     Pushed.PushNotifications -> PushScreen(push, onAskPermission)
+                    Pushed.Engagement -> EngagementScreen()
+                    Pushed.EventPlayground -> PlaygroundScreen(playground)
                     Pushed.Checkout -> CheckoutScreen(
                         shop,
                         onPlaced = { pushed = listOf(Pushed.OrderPlaced(it)) },
@@ -184,7 +196,9 @@ fun DemoScreen(
                             account,
                             onConsent = { pushed = pushed + Pushed.Consent },
                             onCoupons = { pushed = pushed + Pushed.CouponCampaigns },
-                            onPush = { pushed = pushed + Pushed.PushNotifications }
+                            onPush = { pushed = pushed + Pushed.PushNotifications },
+                            onEngagement = { pushed = pushed + Pushed.Engagement },
+                            onPlayground = { pushed = pushed + Pushed.EventPlayground }
                         )
                     }
                 }
