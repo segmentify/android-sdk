@@ -288,6 +288,13 @@ def walk(push_minutes, push_only=False):
                 shell("input swipe 500 1700 500 700 400")
                 time.sleep(1)
         shell("input keyevent KEYCODE_BACK")
+        # One "back" can leave the sheet open, and an open sheet hides the screen a tapped notification opens.
+        for _ in range(4):
+            if find("Close sheet", wait=0) is None:
+                break
+            shell("input keyevent KEYCODE_BACK")
+            time.sleep(1)
+        keep("developer-closed")
 
     if push_minutes > 0:
         wait_for_push(push_minutes)
@@ -310,10 +317,10 @@ def wait_for_push(minutes):
                     shell(f"input tap {x} {y}")
                     break
             time.sleep(8)
-            keep("after-notification-tap")
+            keep("after-notification-tap", whole=True)
             if tap("Account", required=False) and tap("Push notifications", required=False):
                 shell("input swipe 500 1500 500 600 400")
-                keep("push-last-notification")
+                keep("push-last-notification", whole=True)
             return
         time.sleep(10)
     failed.append("push delivery")
