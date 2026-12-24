@@ -1,6 +1,6 @@
 # Segmentify demo app (Android)
 
-A small shop, "Vela Market", that uses the SDK the way a customer's app would. It exists to try the SDK by hand and to show, for every screen, which SDK calls it makes and what comes back. The iOS SDK has the same app with the same screens.
+A small shop, "Vela Market", that uses the SDK the way a customer's app would. It exists to try the SDK by hand and to show, for every screen, which SDK calls it makes and what comes back. The iOS SDK has the same app; its event playground is an older screen that runs single events.
 
 It runs against the Segmentify Playground account, whose catalog is the demo's catalog. These are production endpoints of an account that exists for playground use: do not type a real e-mail address or phone number into the app.
 
