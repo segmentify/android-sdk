@@ -35,10 +35,13 @@ class Shop(
     private val seen = HashSet<ProductRow>()
 
     /** Every product a recommendation row has brought: the only products the app can show. */
-    private val loaded = HashMap<String, Product>()
+    private val loaded = LinkedHashMap<String, Product>()
 
     /** The product with [id], if a row has brought it. The SDK has no call that looks a product up. */
     fun loadedProduct(id: String): Product? = loaded[id]
+
+    /** The products rows have brought, in the order they first came. */
+    fun loadedProducts(): List<Product> = loaded.values.toList()
 
     /** A page was opened; [onRows] gets its recommendation rows. */
     fun openPage(category: String, subCategory: String? = null, onRows: (List<ProductRow>) -> Unit) {

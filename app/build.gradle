@@ -17,7 +17,6 @@ android {
     }
 
     buildFeatures {
-        viewBinding = true
         compose = true
     }
 
@@ -91,22 +90,12 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.firebase:firebase-analytics")
-    implementation("com.google.firebase:firebase-firestore")
 
-    implementation("com.google.android.gms:play-services-auth:21.4.0")
-    implementation("androidx.work:work-runtime-ktx:2.10.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.2")
 
-    implementation 'com.squareup.picasso:picasso:2.71828'
-    implementation 'com.scottyab:secure-preferences-lib:0.1.7'
     implementation 'com.google.code.gson:gson:2.10.1'
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:${kotlin_version}"
 
-    implementation("androidx.legacy:legacy-support-v4:1.0.0")
-    implementation "androidx.appcompat:appcompat:1.7.1"
-    implementation "androidx.recyclerview:recyclerview:1.4.0"
-    implementation "androidx.constraintlayout:constraintlayout:2.2.1"
-    implementation "androidx.constraintlayout:constraintlayout-compose:1.1.1"
 
     // The demo app (SFY-28799): Kotlin and Jetpack Compose.
     implementation(platform("androidx.compose:compose-bom:2025.06.01"))

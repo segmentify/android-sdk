@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.segmentify.demo.account.Account
 import com.segmentify.demo.coupon.Coupons
+import com.segmentify.demo.playground.Playground
 import com.segmentify.demo.push.Push
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyPushPayload
 import com.segmentify.demo.search.Search
@@ -452,5 +453,91 @@ class DemoScreenTest {
         compose.onNodeWithTag("push-note").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Sale").assertExists()
         assertEquals(listOf("CLICK push_1"), pushEvents.sent)
+    }
+
+    // Engagement placeholder (screen 12) and the event playground (screen 13).
+
+    private val playgroundEvents = FakePlaygroundEvents()
+
+    private fun openPlayground(shop: Shop = Shop(FakeShopEvents())): Playground {
+        val playground = Playground(playgroundEvents) { shop.loadedProducts() }
+        compose.setContent { DemoScreen(shop, playground = playground) }
+        compose.onNodeWithTag("tab-Account").performClick()
+        compose.onNodeWithText("Event playground").performScrollTo().performClick()
+        return playground
+    }
+
+    @Test
+    fun theEngagementScreenSaysThatNothingIsShownYet() {
+        compose.setContent { DemoScreen(Shop(FakeShopEvents())) }
+        compose.onNodeWithTag("tab-Account").performClick()
+        compose.onNodeWithText("Engagement").performScrollTo().performClick()
+
+        compose.onNodeWithText("not shown by the app SDKs yet", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun thePlaygroundSendsACustomEventAndRefusesOneWithoutAType() {
+        openPlayground()
+
+        compose.onNodeWithText("Send custom event").performScrollTo().performClick()
+        compose.onNodeWithText("Give the custom event a type: the SDK sends none without it.").assertIsDisplayed()
+        assertEquals(emptyList<String>(), playgroundEvents.sent)
+
+        compose.onNodeWithTag("playground-custom-type").performTextInput("sale_opened")
+        compose.onNodeWithText("Send custom event").performClick()
+
+        assertEquals(listOf("CUSTOM_EVENT sale_opened"), playgroundEvents.sent)
+    }
+
+    @Test
+    fun thePlaygroundSendsTheBannerEvents() {
+        openPlayground()
+
+        compose.onNodeWithText("Show the banners").performScrollTo().performClick()
+        compose.onNodeWithTag("banner-click-2").performScrollTo().performClick()
+        compose.onNodeWithTag("banner-update-1").performScrollTo().performClick()
+
+        assertEquals(
+            listOf(
+                "BANNER_GROUP_VIEW Home Page Slider [1, 2]",
+                "BANNER impression 1",
+                "BANNER impression 2",
+                "BANNER click 2",
+                "BANNER update 1"
+            ),
+            playgroundEvents.sent
+        )
+    }
+
+    @Test
+    fun thePlaygroundSaysThatFavouritesNeedALoadedProduct() {
+        openPlayground()
+
+        compose.onNodeWithText("The app has loaded no product yet.", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aProductTheShopLoadedCanBeAddedOpenedAndRemovedAsAFavourite() {
+        // Home is the first screen: its row loads the products before the playground is opened.
+        val first = popular.products.first()
+
+        openPlayground(Shop(events))
+
+        compose.onNodeWithTag("wishlist-add-${first.id}").performScrollTo().performClick()
+        compose.onNodeWithTag("wishlist-open-${first.id}").performScrollTo().performClick()
+        compose.onNodeWithText("View favourites (1)").performScrollTo().performClick()
+        compose.onNodeWithTag("wishlist-remove-${first.id}").performScrollTo().performClick()
+
+        assertEquals(
+            listOf(
+                "WISHLIST add ${first.id}",
+                "WISHLIST detail ${first.id}",
+                "WISHLIST view-favorites [${first.id}]",
+                "WISHLIST remove ${first.id}"
+            ),
+            playgroundEvents.sent
+        )
+        compose.onNodeWithText("View favourites (0)").performScrollTo().assertIsDisplayed()
     }
 }

@@ -8,6 +8,9 @@ import com.segmentify.demo.coupon.CouponEvents
 import com.segmentify.demo.coupon.Coupons
 import com.segmentify.demo.devtools.RequestLog
 import com.segmentify.demo.push.Push
+import com.segmentify.demo.playground.Banner
+import com.segmentify.demo.playground.Playground
+import com.segmentify.demo.playground.PlaygroundEvents
 import com.segmentify.demo.push.PushEvents
 import com.segmentify.demo.devtools.SdkLog
 import com.segmentify.demo.search.FacetedResults
@@ -25,12 +28,15 @@ import com.segmentify.demo.shop.ShopEvents
 import com.segmentify.demo.shop.formatPrice
 import com.segmentify.demo.shop.rows
 import com.segmentify.segmentifyandroidsdk.SegmentifyManager
+import com.segmentify.segmentifyandroidsdk.model.BannerGroupViewModel
+import com.segmentify.segmentifyandroidsdk.model.BannerOperationsModel
 import com.segmentify.segmentifyandroidsdk.model.BasketModel
 import com.segmentify.segmentifyandroidsdk.model.CdpEventsPayload
 import com.segmentify.segmentifyandroidsdk.model.Channel
 import com.segmentify.segmentifyandroidsdk.model.CheckoutModel
 import com.segmentify.segmentifyandroidsdk.model.ClaimCouponResult
 import com.segmentify.segmentifyandroidsdk.model.Consent
+import com.segmentify.segmentifyandroidsdk.model.InternalBannerModel
 import com.segmentify.segmentifyandroidsdk.model.PageModel
 import com.segmentify.segmentifyandroidsdk.model.NotificationModel
 import com.segmentify.segmentifyandroidsdk.model.NotificationType
@@ -58,7 +64,7 @@ import kotlinx.coroutines.flow.update
  * [log], so the developer drawer shows what a screen asked the SDK to do and
  * what came back.
  */
-object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents, PushEvents {
+object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents, PushEvents, PlaygroundEvents {
     val log = SdkLog()
 
     /** The SDK's HTTP requests, once [observeRequests] has been called. */
@@ -78,6 +84,9 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents, PushEvents {
 
     /** The push flow the screens and the messaging service use: its events go to the SDK. */
     val push = Push(this) { shop.loadedProduct(it) != null }
+
+    /** The event playground the screens use: its events go to the SDK. */
+    val playground = Playground(this) { shop.loadedProducts() }
 
     val userId: String get() = SegmentifyManager.clientPreferences?.getUserId().orEmpty()
     val sessionId: String get() = SegmentifyManager.clientPreferences?.getSessionId().orEmpty()
@@ -99,6 +108,7 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents, PushEvents {
         account.clear()
         coupons.clear()
         push.clear()
+        playground.clear()
         log.clear()
         requests.clear()
         resets.update { it + 1 }
@@ -393,5 +403,68 @@ object Sdk : ShopEvents, SearchEvents, AccountEvents, CouponEvents, PushEvents {
     override fun clicked(payload: SegmentifyPushPayload, actionId: String?) {
         log.sent("Notification click", listOfNotNull(payload.instanceId, actionId).joinToString(" · "))
         SegmentifyManager.handlePushClicked(payload, actionId)
+    }
+
+    // The event playground: events no screen of the shop sends.
+
+    override fun custom(type: String) {
+        // The answer's recommendations are counted in the log; the playground shows no rows.
+        SegmentifyManager.sendCustomEvent(type, answering("Custom event", type) {})
+    }
+
+    override fun bannerGroupViewed(group: String, banners: List<Banner>) {
+        log.sent("Banner group view", "$group · ${banners.size} banners")
+        val view = BannerGroupViewModel()
+        view.group = group
+        view.banners = ArrayList(banners.map { banner ->
+            InternalBannerModel().apply {
+                title = banner.title
+                order = banner.order
+                image = banner.image
+                urls = arrayListOf(banner.url)
+            }
+        })
+        SegmentifyManager.sendBannerGroupViewEvent(view)
+    }
+
+    override fun bannerImpression(banner: Banner) {
+        log.sent("Banner impression", banner.title)
+        SegmentifyManager.sendBannerImpressionEvent(operation(banner))
+    }
+
+    override fun bannerClicked(banner: Banner) {
+        log.sent("Banner click", banner.title)
+        SegmentifyManager.sendBannerClickEvent(operation(banner))
+    }
+
+    override fun bannerUpdated(banner: Banner) {
+        log.sent("Banner update", banner.title)
+        SegmentifyManager.sendBannerUpdateEvent(operation(banner))
+    }
+
+    private fun operation(banner: Banner) = BannerOperationsModel().apply {
+        title = banner.title
+        group = banner.group
+        order = banner.order
+    }
+
+    override fun wishlistAdded(productId: String) {
+        log.sent("Wishlist add", productId)
+        SegmentifyManager.sendWishlistAdd(productId)
+    }
+
+    override fun wishlistRemoved(productId: String) {
+        log.sent("Wishlist remove", productId)
+        SegmentifyManager.sendWishlistRemove(productId)
+    }
+
+    override fun wishlistProductOpened(productId: String) {
+        log.sent("Wishlist detail", productId)
+        SegmentifyManager.sendWishlistDetail(productId)
+    }
+
+    override fun favouritesViewed(productIds: List<String>) {
+        log.sent("Wishlist view favourites", "${productIds.size} product(s)")
+        SegmentifyManager.sendWishlistViewFavorites(productIds)
     }
 }
