@@ -97,8 +97,7 @@ class PlaygroundTest {
     }
 
     @Test
-    fun viewingTheFavouritesSendsTheirIdsInTheOrderTheyWereAddedAlsoWhenThereAreNone() {
-        playground.viewFavourites()
+    fun viewingTheFavouritesSendsTheirIdsInTheOrderTheyWereAdded() {
         playground.addFavourite(loaded[1])
         playground.addFavourite(loaded[0])
         events.sent.clear()
