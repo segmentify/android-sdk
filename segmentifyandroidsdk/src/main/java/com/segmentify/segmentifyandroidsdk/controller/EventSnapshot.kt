@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
 import com.segmentify.segmentifyandroidsdk.model.ClickedBannerObject
 import com.segmentify.segmentifyandroidsdk.model.SegmentifyObject
+import java.util.UUID
 
 /**
  * What an event held at the moment the app sent it, as the JSON that goes to
@@ -56,12 +57,20 @@ internal class EventSnapshot private constructor(private val json: JsonObject) {
         return EventSnapshot(changed)
     }
 
+    /**
+     * This event under an [EVENT_ID] of its own (SFY-30719). The backend drops
+     * a basket or checkout event whose id it has already seen, so every event
+     * needs a new one, while the retries of one event have to keep theirs.
+     */
+    fun withNewEventId(): EventSnapshot = with(EVENT_ID, UUID.randomUUID().toString())
+
     /** The request body. A copy, so that nothing can change this snapshot through it. */
     fun body(): JsonObject = json.deepCopy()
 
     companion object {
         const val USER_ID = "userId"
         const val SESSION_ID = "sessionId"
+        const val EVENT_ID = "eventId"
         const val NAME = "name"
         const val STEP = "step"
         const val TYPE = "type"
