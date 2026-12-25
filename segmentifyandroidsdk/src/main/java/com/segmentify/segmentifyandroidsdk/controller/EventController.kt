@@ -70,10 +70,11 @@ internal object EventController {
      * The event as [this] model holds it now, with what the SDK decided about
      * it ([sdk]; null when the model already says it), or null when the model cannot be
      * written as JSON; that is reported like any other event that was not sent.
+     * Taken once for each event the app sends, so this is where it gets its id.
      */
     private inline fun <reified E : SegmentifyObject> E.snapshot(sdk: SdkFields?, noinline onError: ((SegmentifyException) -> Unit)? = null): EventSnapshot? {
         return try {
-            EventSnapshot.of(this, E::class.java).with(sdk)
+            EventSnapshot.of(this, E::class.java).with(sdk).withNewEventId()
         } catch (e: RuntimeException) {
             report(SegmentifyException("The event could not be read: " + e.message, null, e), onError)
             null
@@ -322,6 +323,7 @@ internal object EventController {
     /**
      * When the backend answers that it does not know this group's banners yet,
      * the same group is sent again as the internal event that carries them.
+     * That is another event, so it gets an id of its own.
      */
     fun sendBannerGroupView(bannerGroupViewModel: BannerGroupViewModel, sdk: SdkFields?) {
         val event = bannerGroupViewModel.snapshot(sdk) ?: return
@@ -329,7 +331,7 @@ internal object EventController {
             event,
             onAnswer = { response ->
                 if (asksForBannerDetails(response)) {
-                    sendOnly(event.with(EventSnapshot.NAME, Constant.internalBannerGroupEventName))
+                    sendOnly(event.with(EventSnapshot.NAME, Constant.internalBannerGroupEventName).withNewEventId())
                 }
             }
         ) { body, apiKey -> post(body, apiKey) }
