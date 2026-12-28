@@ -166,7 +166,7 @@ def walk(push_minutes, push_only=False):
 
     # Home
     expect("Vela Market", "the app starts and shows its title")
-    expect("Clothing", "the home page shows the categories")
+    expect("Clothing > Shirts", "the home page shows the categories")
     time.sleep(10)
     keep("home")
     if find("No recommendations came back.*", wait=0) is not None or find("Asking for the home page.*", wait=0) is not None:
@@ -193,7 +193,7 @@ def walk(push_minutes, push_only=False):
 
         # Category
         # "Back" on the product page has returned to the home page. "Home" is not tapped: a category has that name too.
-        if tap("Clothing", then="Back"):
+        if tap("Clothing > Shirts", then="Back"):
             time.sleep(8)
             keep("category")
             if first_product() is None:
