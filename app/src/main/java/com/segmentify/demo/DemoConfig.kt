@@ -12,5 +12,5 @@ object DemoConfig {
     const val PUSH_URL = "https://psh2.segmentify.com"
 
     /** The catalog's top categories. The SDK has no call that lists them. */
-    val CATEGORIES = listOf("Clothing", "Accessories", "Home")
+    val CATEGORIES = listOf("Clothing > Shirts", "Accessories", "Home")
 }
